@@ -678,6 +678,17 @@ async def api_restart(payload: dict):
     return {"ok": True}
 
 
+@app.post("/api/end_game")
+async def api_end_game(payload: dict):
+    """Host ends the current game mid-play — scores freeze, winners
+    computed from the current leaderboard, end screen shown."""
+    room = _require_room((payload or {}).get("room"))
+    _require_passphrase(room, (payload or {}).get("passphrase"))
+    room.game.end_game()
+    await _make_broadcaster(room)()
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------------------
 # WebSockets
 # ---------------------------------------------------------------------------
@@ -755,6 +766,8 @@ async def _handle_host_msg(room: Room, broadcast, msg: dict) -> None:
             room.game.adjust_score(msg["pid"], int(msg["delta"]))
         elif kind == "restart":
             room.game.restart()
+        elif kind == "end_game":
+            room.game.end_game()
         elif kind == "remove_player":
             room.game.remove_player(msg["pid"])
         elif kind == "ping":

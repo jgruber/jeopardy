@@ -129,8 +129,56 @@
       $("message_bar").textContent = "Can't start: " + (j.detail || "unknown");
     }
   });
-  $("restart_btn").addEventListener("click", () => {
-    if (confirm("Restart the whole game?")) send({ type: "restart" });
+  // Styled confirmation modal shared by End game + Restart.
+  // Returns a promise that resolves to true (ok) or false (cancel).
+  function confirmModal({ title, body, okLabel = "Confirm", danger = true }) {
+    return new Promise(resolve => {
+      $("confirm_title").textContent = title;
+      $("confirm_body").textContent = body;
+      const ok = $("confirm_ok");
+      ok.textContent = okLabel;
+      ok.classList.toggle("danger", !!danger);
+      ok.classList.toggle("primary", !danger);
+      const modal = $("confirm_modal");
+      modal.classList.remove("hidden");
+      setTimeout(() => ok.focus(), 0);
+      const cleanup = (val) => {
+        modal.classList.add("hidden");
+        ok.removeEventListener("click", onOk);
+        $("confirm_cancel").removeEventListener("click", onCancel);
+        window.removeEventListener("keydown", onKey);
+        modal.removeEventListener("click", onBackdrop);
+        resolve(val);
+      };
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onKey = (e) => {
+        if (e.key === "Escape") cleanup(false);
+        else if (e.key === "Enter") cleanup(true);
+      };
+      const onBackdrop = (e) => { if (e.target === modal) cleanup(false); };
+      ok.addEventListener("click", onOk);
+      $("confirm_cancel").addEventListener("click", onCancel);
+      window.addEventListener("keydown", onKey);
+      modal.addEventListener("click", onBackdrop);
+    });
+  }
+
+  $("restart_btn").addEventListener("click", async () => {
+    const ok = await confirmModal({
+      title: "Restart the whole game?",
+      body: "Scores reset to 0 and the board resets to full. The loaded game stays loaded, so Start will reroll Daily Doubles and begin again.",
+      okLabel: "Restart",
+    });
+    if (ok) send({ type: "restart" });
+  });
+  $("end_btn").addEventListener("click", async () => {
+    const ok = await confirmModal({
+      title: "End the game now?",
+      body: "Current scores freeze, the winner is computed from the leaderboard, and everyone jumps to the end screen. Use Restart afterwards to play again.",
+      okLabel: "End game",
+    });
+    if (ok) send({ type: "end_game" });
   });
 
   // Keyboard shortcuts
@@ -155,8 +203,12 @@
     if (state.state !== "final_clue") stopSound("final_thinking");
 
     const isWelcome = state.state === "welcome";
+    const isEnd = state.state === "end";
     $("setup_panel").classList.toggle("hidden", !isWelcome);
     $("restart_btn").hidden = isWelcome;
+    // End game is only meaningful MID-play — hidden on the setup screen
+    // (nothing to end) and on the end screen (already ended).
+    $("end_btn").hidden = isWelcome || isEnd;
 
     const hasGame = Boolean(state.data && state.data.game_id);
     const connectedCount = state.players.filter(p => p.connected).length;

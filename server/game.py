@@ -216,6 +216,24 @@ class Game:
             for q in random.sample(eligible, min(count, len(eligible))):
                 q.dd = True
 
+    def end_game(self) -> None:
+        """Host hit 'End game' mid-play. Compute winners from current
+        scores and jump to the end screen. No-op from welcome/end."""
+        if self.state in (STATE_WELCOME, STATE_END):
+            return
+        # Any running timer (clue or Final) would clobber state after
+        # we flip to STATE_END, so cancel both.
+        for task_attr in ("_clue_timer_task", "_final_timer_task"):
+            t = getattr(self, task_attr, None)
+            if t and not t.done():
+                t.cancel()
+            setattr(self, task_attr, None)
+        self.active_clue = None
+        self._compute_winners()
+        self.state = STATE_END
+        self.message = "Game ended by host."
+        self.sound = "applause"
+
     def restart(self) -> None:
         self.state = STATE_WELCOME
         self.active_clue = None

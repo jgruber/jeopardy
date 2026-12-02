@@ -21,9 +21,22 @@
     <a id="board_link" href="/board?room={{ room_code }}" target="_blank" class="link-btn">Open main screen ↗</a>
     <a href="/r?room={{ room_code }}" class="link-btn">Room home</a>
     <a href="/editor" class="link-btn" target="_blank">Editor ↗</a>
+    <button id="end_btn" class="btn danger" hidden>End game</button>
     <button id="restart_btn" class="btn ghost" hidden>Restart</button>
   </div>
 </header>
+
+<!-- Confirm modal shared by End game + Restart -->
+<div id="confirm_modal" class="confirm-modal hidden" aria-hidden="true">
+  <div class="confirm-card">
+    <h3 id="confirm_title">Are you sure?</h3>
+    <p id="confirm_body" class="muted"></p>
+    <div class="confirm-actions">
+      <button id="confirm_cancel" class="btn ghost">Cancel</button>
+      <button id="confirm_ok" class="btn danger">Confirm</button>
+    </div>
+  </div>
+</div>
 
 <!-- Passphrase gate -->
 <div id="pass_gate" class="pass-gate">

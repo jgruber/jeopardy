@@ -129,6 +129,47 @@
 .btn.primary:hover:not(:disabled) { background: #e6b05a; }
 .btn.secondary { background: transparent; }
 .btn.ghost { background: transparent; color: var(--muted); border-color: var(--line); padding: 6px 12px; font-size: 0.85rem; }
+.btn.danger {
+  background: transparent;
+  color: #ff8080;
+  border-color: #ff8080;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+.btn.danger:hover:not(:disabled) { background: #ff8080; color: #1a0000; }
+
+/* Shared confirmation modal (End game / Restart). */
+.confirm-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(10, 15, 38, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.confirm-modal.hidden { display: none; }
+.confirm-card {
+  background: var(--ink-2, #131a44);
+  border: 1px solid var(--line, #2b3470);
+  border-radius: 14px;
+  padding: 24px;
+  width: 100%;
+  max-width: 460px;
+}
+.confirm-card h3 {
+  margin: 0 0 10px;
+  font-family: "Impact","Arial Black",sans-serif;
+  color: var(--accent, #d4af37);
+  letter-spacing: 1px;
+}
+.confirm-card p { margin: 0 0 18px; line-height: 1.5; }
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .btn.wide { width: 100%; }
 .btn.start {
   width: 100%; margin-top: 14px;
