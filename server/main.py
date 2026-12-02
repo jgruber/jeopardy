@@ -35,7 +35,9 @@ import io
 import json
 import logging
 import os
+import secrets
 import socket
+import time
 from typing import Optional
 
 import qrcode
@@ -67,6 +69,17 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # container rebuilds. Rotate by deleting the file and restarting.
 _MCP_API_KEY, _MCP_KEY_WAS_CREATED = load_or_create_api_key()
 print(mcp_banner(_MCP_API_KEY, _MCP_KEY_WAS_CREATED), flush=True)
+
+# ---------------------------------------------------------------------------
+# Admin password — settable via JPARTY_ADMIN_PASSWORD env var (Docker /
+# docker-compose), defaults to the same 'jeopardy' passphrase the default
+# room uses. When the operator changes it in compose, restart the container.
+# ---------------------------------------------------------------------------
+ADMIN_PASSWORD = os.environ.get("JPARTY_ADMIN_PASSWORD") or "jeopardy"
+# token -> expiry-timestamp (seconds since epoch). In-memory only — admin
+# re-logs in after a restart, which also forces re-auth after a key rotate.
+_admin_tokens: dict[str, float] = {}
+_ADMIN_TOKEN_TTL = 24 * 3600  # 24h
 
 # Build the mounted MCP ASGI app once. The inner Starlette's lifespan
 # needs to run for the streamable-http session manager to start, so we
@@ -285,6 +298,147 @@ async def favicon():
     path = os.path.join(BASE_DIR, "static", "favicon.svg")
     with open(path, "rb") as f:
         return Response(content=f.read(), media_type="image/svg+xml")
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_page(request: Request):
+    """Admin dashboard. The page is public (HTML + a login form); every
+    data endpoint underneath requires a bearer token issued via
+    /api/admin/login."""
+    return templates.TemplateResponse(request, "admin.html", {})
+
+
+# ---------------------------------------------------------------------------
+# Admin API — gated by JPARTY_ADMIN_PASSWORD. Tokens live in-process only.
+# ---------------------------------------------------------------------------
+
+def _issue_admin_token() -> str:
+    tok = secrets.token_urlsafe(32)
+    _admin_tokens[tok] = time.time() + _ADMIN_TOKEN_TTL
+    # Opportunistic GC so a long-running process doesn't accumulate dead tokens
+    for k, exp in list(_admin_tokens.items()):
+        if exp < time.time():
+            _admin_tokens.pop(k, None)
+    return tok
+
+
+def _require_admin(request: Request) -> None:
+    auth = request.headers.get("authorization", "")
+    if not auth.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="admin auth required")
+    tok = auth.split(None, 1)[1].strip()
+    exp = _admin_tokens.get(tok)
+    if exp is None or exp < time.time():
+        _admin_tokens.pop(tok, None)
+        raise HTTPException(status_code=401, detail="invalid or expired admin token")
+
+
+@app.post("/api/admin/login")
+async def api_admin_login(payload: dict):
+    pw = (payload or {}).get("password") or ""
+    if not secrets.compare_digest(str(pw), ADMIN_PASSWORD):
+        raise HTTPException(status_code=401, detail="wrong admin password")
+    return {"token": _issue_admin_token(), "ttl_seconds": _ADMIN_TOKEN_TTL}
+
+
+@app.get("/api/admin/rooms")
+async def api_admin_list_rooms(request: Request):
+    """Everything about every room, including passphrases and per-player
+    connection state. Admin eyes only."""
+    _require_admin(request)
+    out = []
+    for room in registry.all():
+        snap = room.game.host_snapshot()
+        players = [
+            {"pid": p["pid"], "name": p["name"],
+             "score": p.get("score", 0), "connected": bool(p.get("connected"))}
+            for p in snap.get("players", [])
+        ]
+        out.append({
+            "code": room.code,
+            "name": room.name,
+            "passphrase": room.passphrase,
+            "state": snap.get("state"),
+            "round_index": snap.get("round_index", 0),
+            "has_game_loaded": snap.get("data") is not None,
+            "game_id": (snap.get("data") or {}).get("game_id", ""),
+            "players": players,
+            "players_connected": sum(1 for p in players if p["connected"]),
+            "is_default": room.code == DEFAULT_ROOM_CODE,
+            "created": room.created,
+            "last_activity": room.last_activity,
+            "socket_count": room.connections.socket_count(),
+        })
+    out.sort(key=lambda r: (not r["is_default"], r["code"]))
+    return {"rooms": out, "default_code": DEFAULT_ROOM_CODE}
+
+
+@app.post("/api/admin/rooms")
+async def api_admin_create_room(request: Request, payload: dict):
+    _require_admin(request)
+    code = sanitize_code((payload or {}).get("code") or "")
+    name = ((payload or {}).get("name") or "").strip() or code
+    passphrase = (payload or {}).get("passphrase") or ""
+    if not code:
+        raise HTTPException(status_code=400, detail="code must be A-Z, 0-9 or dashes")
+    if not passphrase:
+        raise HTTPException(status_code=400, detail="passphrase required")
+    try:
+        room = registry.create(code, name, passphrase, _make_broadcaster)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return {"ok": True, "code": room.code, "name": room.name}
+
+
+@app.patch("/api/admin/rooms/{code}")
+async def api_admin_update_room(code: str, request: Request, payload: dict):
+    """Change a room's passphrase and/or display name."""
+    _require_admin(request)
+    room = _require_room(code)
+    p = payload or {}
+    changed = []
+    if "passphrase" in p:
+        new_pass = (p.get("passphrase") or "").strip()
+        if not new_pass:
+            raise HTTPException(status_code=400, detail="passphrase can't be empty")
+        room.passphrase = new_pass[:64]
+        changed.append("passphrase")
+    if "name" in p:
+        new_name = (p.get("name") or "").strip()
+        if not new_name:
+            raise HTTPException(status_code=400, detail="name can't be empty")
+        room.name = new_name[:64]
+        changed.append("name")
+    if not changed:
+        raise HTTPException(status_code=400, detail="nothing to change")
+    return {"ok": True, "code": room.code, "changed": changed}
+
+
+@app.delete("/api/admin/rooms/{code}")
+async def api_admin_delete_room(code: str, request: Request):
+    """Force-delete a room — bypasses the normal passphrase check and
+    is allowed on the default room too (it'll be re-seeded on the next
+    server restart)."""
+    _require_admin(request)
+    room = _require_room(code)
+    registry.delete(code, force=True)
+    for ws in list(room.connections.host_sockets):
+        try: await ws.close(code=4404)
+        except Exception: pass
+    for ws in list(room.connections.board_sockets):
+        try: await ws.close(code=4404)
+        except Exception: pass
+    for pid, bucket in list(room.connections.player_sockets.items()):
+        for ws in list(bucket):
+            try: await ws.close(code=4404)
+            except Exception: pass
+    return {"ok": True}
+
+
+@app.get("/api/admin/mcp_key")
+async def api_admin_mcp_key(request: Request):
+    _require_admin(request)
+    return {"key": _MCP_API_KEY, "created": _MCP_KEY_WAS_CREATED}
 
 
 @app.get("/api-docs", response_class=HTMLResponse)

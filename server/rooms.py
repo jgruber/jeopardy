@@ -177,9 +177,9 @@ class RoomRegistry:
         self._rooms[code] = room
         return room
 
-    def delete(self, code: str) -> Optional[Room]:
+    def delete(self, code: str, force: bool = False) -> Optional[Room]:
         code = sanitize_code(code)
-        if code == DEFAULT_ROOM_CODE:
+        if code == DEFAULT_ROOM_CODE and not force:
             raise ValueError("cannot delete the default room")
         return self._rooms.pop(code, None)
 

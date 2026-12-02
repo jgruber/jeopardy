@@ -27,6 +27,12 @@ keyboard-driven) and the player page (phone buzzers) in a browser.
   persisted at `./data/mcp_api_key`; the key is printed to stdout every
   time the server starts. See `/api-docs` on the running server for the
   full reference.
+* **Admin dashboard** at `/admin` — gated by `JPARTY_ADMIN_PASSWORD`
+  (defaults to `jeopardy` if unset). Lets an operator create rooms,
+  rename them, rotate per-room passphrases, force-delete rooms,
+  reveal the live MCP API key, and see every player connected to
+  every room in real time. There's an **Admin** link in the lobby
+  top bar and on each room's home page.
 * **Randomized Daily Doubles** — the engine re-rolls DD positions
   at every game start (1 in Single, 2 in Double) on random cells with
   real clue content.

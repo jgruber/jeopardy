@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+<title>JParty — Admin</title>
+<link rel="stylesheet" href="/static/css/common.css" />
+<link rel="stylesheet" href="/static/css/admin.css" />
+</head>
+<body class="admin">
+
+<header class="adm-top">
+  <div class="brand">JParty — Admin</div>
+  <div class="actions">
+    <a href="/" class="link-btn">← Lobby</a>
+    <a href="/api-docs" class="link-btn" target="_blank">API docs ↗</a>
+    <button id="logout_btn" class="btn ghost" hidden>Log out</button>
+  </div>
+</header>
+
+<!-- ============ Login gate ============ -->
+<section id="login_gate" class="gate">
+  <div class="gate-card">
+    <h1>Admin sign-in</h1>
+    <p class="muted">
+      Set <code>JPARTY_ADMIN_PASSWORD</code> in the server environment to
+      change this. Default is <code>jeopardy</code> if unset.
+    </p>
+    <form id="login_form" autocomplete="off">
+      <input id="admin_pw" type="password" name="admin-pw"
+             autocomplete="one-time-code"
+             data-lpignore="true" data-1p-ignore data-bwignore
+             placeholder="Admin password" required />
+      <button class="btn primary" type="submit">Sign in</button>
+      <p id="login_status" class="muted small"></p>
+    </form>
+  </div>
+</section>
+
+<!-- ============ Dashboard ============ -->
+<main id="dashboard" class="adm-main hidden">
+
+  <!-- MCP key -->
+  <section class="card">
+    <h2 class="card-title">
+      <span>MCP API key</span>
+      <button id="mcp_reveal" class="btn ghost small">Reveal</button>
+    </h2>
+    <p class="muted small">
+      Shared with AI agents that design games through the MCP endpoint
+      at <code>/mcp/</code>. Persists at
+      <code>$JPARTY_DATA_DIR/mcp_api_key</code>. Rotate by deleting that
+      file and restarting the service.
+    </p>
+    <pre id="mcp_key_box" class="key-box">••••••••••••••••</pre>
+    <button id="mcp_copy" class="btn ghost small" hidden>Copy</button>
+    <span id="mcp_copy_status" class="muted small"></span>
+  </section>
+
+  <!-- Create a room -->
+  <section class="card">
+    <h2 class="card-title">Create a room</h2>
+    <form id="create_form" class="create-form">
+      <label><span>Code</span>
+        <input id="c_code" placeholder="FAMILY" maxlength="24" required
+               pattern="[A-Za-z0-9-]+" autocomplete="off" />
+      </label>
+      <label><span>Name</span>
+        <input id="c_name" placeholder="Family Game Night" maxlength="40" required
+               autocomplete="off" />
+      </label>
+      <label><span>Passphrase</span>
+        <input id="c_pass" type="text" placeholder="shared with host + players"
+               maxlength="64" required autocomplete="off" />
+      </label>
+      <button class="btn primary" type="submit">Create</button>
+      <p id="create_status" class="muted small"></p>
+    </form>
+  </section>
+
+  <!-- Rooms table -->
+  <section class="card">
+    <h2 class="card-title">
+      <span>Rooms</span>
+      <button id="refresh_btn" class="btn ghost small">Refresh</button>
+    </h2>
+    <div id="rooms_wrap">
+      <p class="muted">Loading…</p>
+    </div>
+  </section>
+
+</main>
+
+<!-- Change-passphrase modal -->
+<div id="pass_modal" class="modal hidden" aria-hidden="true">
+  <div class="modal-card">
+    <h3>Change passphrase</h3>
+    <p id="pass_modal_target" class="muted small"></p>
+    <form id="pass_form" autocomplete="off">
+      <input id="new_pass" type="text" placeholder="New passphrase"
+             maxlength="64" required autocomplete="off" />
+      <div class="actions">
+        <button type="button" id="pass_cancel" class="btn ghost">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+      <p id="pass_modal_status" class="muted small"></p>
+    </form>
+  </div>
+</div>
+
+<!-- Delete-room confirmation -->
+<div id="del_modal" class="modal hidden" aria-hidden="true">
+  <div class="modal-card">
+    <h3 id="del_title">Delete room?</h3>
+    <p id="del_body" class="muted"></p>
+    <div class="actions">
+      <button id="del_cancel" class="btn ghost">Cancel</button>
+      <button id="del_confirm" class="btn danger">Delete permanently</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/admin.js"></script>
+</body>
+</html>

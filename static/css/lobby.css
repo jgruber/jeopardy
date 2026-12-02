@@ -23,6 +23,19 @@
   font-weight: 600;
 }
 .lob-top .link-btn:hover { background: #243278; }
+.lob-top .actions { display: flex; gap: 10px; align-items: center; }
+.lob-top .admin-link {
+  color: var(--muted, #8a93c0);
+  text-decoration: none;
+  padding: 6px 12px;
+  border: 1px solid #2b3470;
+  border-radius: 7px;
+  font-size: 0.88rem;
+}
+.lob-top .admin-link:hover {
+  color: var(--jp-gold, #d4af37);
+  border-color: var(--jp-gold, #d4af37);
+}
 .brand {
   font-family: "Impact","Arial Black",sans-serif;
   color: var(--jp-gold);
