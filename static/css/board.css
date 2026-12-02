@@ -201,52 +201,6 @@
 .score-card.negative .score { color: #ffb0b0; }
 .score-card.dc { opacity: 0.3; }
 
-.timer-bar {
-  height: 6px;
-  background: #334;
-  margin-top: 8px;
-  border-radius: 3px;
-  overflow: hidden;
-}
-.timer-bar > div {
-  height: 100%;
-  background: var(--jp-gold);
-  width: 100%;
-  transition: width 0.2s linear;
-}
-
-/* Host on-screen controls */
-.host-controls {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin-top: 20px;
-}
-#top_controls { margin-top: 0; justify-content: flex-end; }
-.host-controls button {
-  font-size: 1.1rem;
-  padding: 12px 20px;
-  min-width: 120px;
-}
-.btn-correct {
-  background: var(--jp-green);
-  color: white;
-}
-.btn-wrong {
-  background: var(--jp-red);
-  color: white;
-}
-.btn-advance {
-  background: var(--jp-gold);
-  color: var(--jp-ink);
-}
-.btn-restart {
-  background: transparent;
-  color: #bbb;
-  border: 2px solid #556;
-}
-
 /* Final table */
 .final-answers {
   display: grid;
