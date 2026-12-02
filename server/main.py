@@ -256,6 +256,16 @@ async def editor_page(request: Request):
     return templates.TemplateResponse(request, "editor.html", {})
 
 
+@app.get("/favicon.ico")
+async def favicon():
+    """Serve the SVG favicon for bare /favicon.ico requests browsers make
+    even when a page doesn't link to it. Content type is image/svg+xml so
+    modern browsers render it; older ones fall back to the default."""
+    path = os.path.join(BASE_DIR, "static", "favicon.svg")
+    with open(path, "rb") as f:
+        return Response(content=f.read(), media_type="image/svg+xml")
+
+
 @app.get("/api-docs", response_class=HTMLResponse)
 async def api_docs_page(request: Request):
     """Human-readable docs for the custom-games REST + MCP surfaces."""

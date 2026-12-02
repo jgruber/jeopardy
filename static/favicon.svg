@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="10" ry="10" fill="#060ce9"/>
+  <text x="32" y="48"
+        text-anchor="middle"
+        font-family="Impact, 'Arial Black', sans-serif"
+        font-size="52"
+        font-weight="900"
+        fill="#d69f4c"
+        stroke="#000"
+        stroke-width="1.5"
+        paint-order="stroke">J</text>
+</svg>
