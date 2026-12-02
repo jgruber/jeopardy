@@ -39,11 +39,13 @@ from typing import Optional
 
 import qrcode
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from . import games_store
 from .game import STATE_FINAL_JUDGE
+from .games_store import CustomGameError
 from .retrieve import RetrievalException, get_game, get_random_game
 from .rooms import (
     DEFAULT_ROOM_CODE,
@@ -203,6 +205,11 @@ async def lobby_page(request: Request):
     return templates.TemplateResponse(request, "lobby.html", {})
 
 
+@app.get("/editor", response_class=HTMLResponse)
+async def editor_page(request: Request):
+    return templates.TemplateResponse(request, "editor.html", {})
+
+
 # ---------------------------------------------------------------------------
 # Rooms API
 # ---------------------------------------------------------------------------
@@ -251,6 +258,83 @@ async def api_delete_room(code: str, payload: Optional[dict] = None):
             try: await ws.close(code=4404)
             except Exception: pass
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Custom games API (editor + host "Load game")
+# ---------------------------------------------------------------------------
+
+@app.get("/api/games")
+async def api_list_games():
+    return {"games": games_store.list_games()}
+
+
+@app.get("/api/games/{game_id}")
+async def api_get_game(game_id: str):
+    try:
+        doc = games_store.read_game(game_id)
+    except CustomGameError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return doc
+
+
+@app.put("/api/games/{game_id}")
+async def api_put_game(game_id: str, payload: dict):
+    try:
+        doc = games_store.write_game(game_id, payload or {})
+    except CustomGameError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True, "game": games_store.doc_summary(doc, doc["id"])}
+
+
+@app.delete("/api/games/{game_id}")
+async def api_delete_game(game_id: str):
+    try:
+        gone = games_store.delete_game(game_id)
+    except CustomGameError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not gone:
+        raise HTTPException(status_code=404, detail="Game not found")
+    return {"ok": True}
+
+
+@app.get("/api/games/{game_id}/export")
+async def api_export_game(game_id: str):
+    """Download a game as a .json file."""
+    try:
+        doc = games_store.read_game(game_id)
+    except CustomGameError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    body = json.dumps(doc, indent=2, ensure_ascii=False)
+    gid = doc.get("id", game_id)
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{gid}.json"'},
+    )
+
+
+@app.post("/api/games/import")
+async def api_import_game(payload: dict):
+    """Create or overwrite a game from an uploaded JSON document.
+
+    Body: {"doc": <game json>, "id": "<override id?>", "overwrite": bool}
+    """
+    doc = (payload or {}).get("doc") or {}
+    override_id = (payload or {}).get("id")
+    overwrite = bool((payload or {}).get("overwrite", False))
+    if not isinstance(doc, dict):
+        raise HTTPException(status_code=400, detail="doc must be an object")
+    gid = str(override_id or doc.get("id") or "").strip()
+    if not gid:
+        raise HTTPException(status_code=400, detail="Game ID required (use 'id' field)")
+    if games_store.game_exists(gid) and not overwrite:
+        raise HTTPException(status_code=409, detail=f"Game {gid!r} already exists")
+    try:
+        saved = games_store.write_game(gid, doc)
+    except CustomGameError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True, "game": games_store.doc_summary(saved, saved["id"])}
 
 
 # ---------------------------------------------------------------------------

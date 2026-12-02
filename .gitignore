@@ -11,3 +11,7 @@ venv/
 dist/
 build/
 *.egg-info/
+
+# Local custom games (keep the directory, not the JSON files)
+data/games/*.json
+!data/games/.gitkeep

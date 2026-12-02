@@ -10,3 +10,7 @@ __pycache__/
 .idea/
 *.log
 .DS_Store
+
+# Don't bake host-local custom games into the image; they come in via the
+# bind mount at runtime.
+data/

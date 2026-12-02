@@ -3,18 +3,16 @@
 Supports:
   * J-Archive numeric game IDs (shortest path)
   * Internet Archive Wayback Machine fallback for pulled/down pages
-  * Google Sheets templates (6 categories x 5 clues, following the JParty layout)
+  * Custom games created in the built-in editor and stored as JSON files
+    under the project's data dir (see server.games_store)
   * Random J-Archive game pick from the homepage
 
-Port of jparty/retrieve.py from https://github.com/stuartthomas25/JParty
+Port of jparty/retrieve.py from https://github.com/stuartthomas25/JParty.
 """
 
 from __future__ import annotations
 
-import csv
 import html
-import io
-import json
 import random
 import re
 from dataclasses import dataclass, field
@@ -138,19 +136,28 @@ class GameData:
 # ---------------------------------------------------------------------------
 
 def get_game(game_id: str) -> GameData:
-    """Return a GameData for either a J-Archive numeric ID or a Google Sheet ID."""
+    """Route a game ID to J-Archive or the local custom-games store.
+
+    * 1-6 digit IDs → J-Archive (with Wayback fallback).
+    * Anything else → loaded from the data dir via games_store.
+    """
     game_id = game_id.strip()
     if not game_id:
         raise RetrievalException("Empty game ID")
 
-    # Google Sheet file IDs are long alphanumerics. J-Archive IDs are numeric.
     if game_id.isdigit() and len(game_id) < 7:
         try:
             return get_jarchive_game(game_id)
         except RetrievalException:
             return get_wayback_game(game_id)
-    else:
-        return get_gsheet_game(game_id)
+
+    # Lazy import — games_store imports retrieve for the Board/Question
+    # dataclasses, so defer the back-edge to avoid a cycle on module load.
+    from . import games_store
+    try:
+        return games_store.load_as_game_data(game_id)
+    except games_store.CustomGameError as e:
+        raise RetrievalException(f"Custom game not found: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -390,126 +397,3 @@ def get_random_game() -> GameData:
         f"Random J-Archive pick failed after {len(tried)} tries: {last_err}"
     )
 
-
-# ---------------------------------------------------------------------------
-# Google Sheets
-# ---------------------------------------------------------------------------
-
-def get_gsheet_game(file_id: str) -> GameData:
-    """Load from a Google Sheet (public read access required).
-
-    Expected layout (1-indexed rows, matches the JParty template):
-      Row  1: Single round categories in cols B..G, DD cell in col H
-      Rows 2..6: Single round clue text per row (cols B..G), col A = value
-      Rows 8..12: Single round answers per row (cols B..G)
-      Row 14: Double Jeopardy categories in cols B..G, DD cells in col H
-      Rows 15..19: Double Jeopardy clue text per row (cols B..G), col A = value
-      Rows 21..25: Double Jeopardy answers per row (cols B..G)
-      Final row: category, clue, answer, date, comments in the final sheet row
-
-    DD cells are addresses like "C3" that mark which cell is a daily double.
-    """
-    url = f"https://docs.google.com/spreadsheet/ccc?key={file_id}&output=csv"
-    try:
-        r = requests.get(url, timeout=HTTP_TIMEOUT,
-                         headers={"User-Agent": USER_AGENT})
-    except requests.RequestException as e:
-        raise RetrievalException(f"Google Sheet fetch failed: {e}")
-    if r.status_code != 200:
-        raise RetrievalException(f"Google Sheet HTTP {r.status_code}")
-
-    rows = list(csv.reader(io.StringIO(r.text)))
-    return _rows_to_game(rows, game_id=file_id)
-
-
-def _cell(rows: list, row_1: int, col_letter: str) -> str:
-    """1-indexed row number and spreadsheet column letter -> string value (or '')."""
-    col = ord(col_letter.upper()) - ord("A")
-    if row_1 - 1 >= len(rows):
-        return ""
-    row = rows[row_1 - 1]
-    if col >= len(row):
-        return ""
-    return row[col].strip()
-
-
-def _parse_dd_cells(s: str) -> set:
-    """Parse DD cell markers like 'C3,E5' into a set of (col, row) zero-based,
-    where col is the spreadsheet col (B=0 -> first category) and row is 0..4."""
-    out = set()
-    if not s:
-        return out
-    for token in re.split(r"[,\s;]+", s):
-        token = token.strip().upper()
-        m = re.match(r"([A-Z])(\d+)$", token)
-        if not m:
-            continue
-        col_letter, row_num = m.group(1), int(m.group(2))
-        # B..G -> category index 0..5
-        cat_col = ord(col_letter) - ord("B")
-        # Clue rows are 2..6 for round 1, 15..19 for round 2
-        if 2 <= row_num <= 6:
-            out.add((cat_col, row_num - 2))
-        elif 15 <= row_num <= 19:
-            out.add((cat_col, row_num - 15))
-    return out
-
-
-def _rows_to_game(rows: list, game_id: str) -> GameData:
-    boards = []
-    for round_idx, (cat_row, clue_start, ans_start) in enumerate([
-        (1, 2, 8),
-        (14, 15, 21),
-    ]):
-        cats = [_cell(rows, cat_row, c) for c in "BCDEFG"]
-        dd_marker = _cell(rows, cat_row, "H")
-        dds = _parse_dd_cells(dd_marker)
-        questions = []
-        for row in range(5):
-            for col in range(6):
-                col_letter = chr(ord("B") + col)
-                text = _cell(rows, clue_start + row, col_letter)
-                answer = _cell(rows, ans_start + row, col_letter)
-                if not text and not answer:
-                    continue
-                value = MONIES[round_idx][row]
-                dd = (col, row) in dds
-                questions.append(Question(
-                    index=(col, row),
-                    text=text,
-                    answer=answer,
-                    category=cats[col] if col < len(cats) else "",
-                    value=value,
-                    dd=dd,
-                ))
-        boards.append(Board(categories=cats, questions=questions, dj=(round_idx == 1)))
-
-    # Final: look for a trailing row that mentions final-like layout.
-    # Convention in the JParty template: last row holds (cat, clue, answer, date, comments).
-    final_cat = ""
-    final_text = ""
-    final_answer = ""
-    date = ""
-    comments = ""
-    for row in reversed(rows):
-        vals = [c.strip() for c in row]
-        nonblank = [v for v in vals if v]
-        if len(nonblank) >= 3:
-            final_cat = vals[0] if len(vals) > 0 else ""
-            final_text = vals[1] if len(vals) > 1 else ""
-            final_answer = vals[2] if len(vals) > 2 else ""
-            date = vals[3] if len(vals) > 3 else ""
-            comments = vals[4] if len(vals) > 4 else ""
-            break
-
-    final_q = Question(index=(0, 0), text=final_text, answer=final_answer,
-                       category=final_cat, value=0, dd=False)
-    final_board = FinalBoard(category=final_cat, question=final_q)
-
-    return GameData(
-        rounds=[boards[0], boards[1], final_board],
-        date=date,
-        comments=comments,
-        game_id=game_id,
-        source="google-sheet",
-    )

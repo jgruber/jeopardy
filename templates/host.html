@@ -19,6 +19,7 @@
   <div class="top-right">
     <a id="board_link" href="/?room={{ room_code }}" target="_blank" class="link-btn">Open main screen ↗</a>
     <a href="/rooms" class="link-btn">Rooms</a>
+    <a href="/editor" class="link-btn" target="_blank">Editor ↗</a>
     <button id="restart_btn" class="btn ghost" hidden>Restart</button>
   </div>
 </header>
@@ -44,15 +45,19 @@
     <section id="setup_panel" class="card">
       <h2 class="card-title">Load a game</h2>
       <div class="field">
-        <label for="game_id">Game ID or Google Sheet ID</label>
+        <label for="game_id">Game ID</label>
         <div class="input-row">
-          <input id="game_id" placeholder="7000, or a Google Sheet file ID" />
+          <input id="game_id" placeholder="7000 (J-Archive) or your custom game ID" />
           <button id="load_btn" class="btn primary">Load</button>
         </div>
         <p id="load_status" class="muted"></p>
       </div>
       <button id="random_btn" class="btn secondary wide">🎲 Random J-Archive game</button>
-      <p class="muted small">Numeric IDs &lt; 7 digits → J-Archive (with Wayback fallback). Longer IDs → Google Sheet.</p>
+      <p class="muted small">
+        Numeric IDs with 1–6 digits → J-Archive (with Wayback fallback).
+        Anything else → custom game from the on-disk store
+        (<a href="/editor" target="_blank" style="color:var(--accent)">open editor</a>).
+      </p>
       <div id="game_meta" class="meta hidden"></div>
       <button id="start_btn" class="btn start" disabled>Start game</button>
     </section>

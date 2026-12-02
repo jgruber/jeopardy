@@ -8,11 +8,17 @@ keyboard-driven) and the player page (phone buzzers) in a browser.
 
 ## Features kept
 
-* **J-Archive** loading by numeric game ID — with Internet Archive Wayback
-  fallback when j-archive.com is down or the page was pulled.
+* **J-Archive** loading by numeric game ID (1–6 digits) — with Internet
+  Archive Wayback fallback when j-archive.com is down or the page was
+  pulled.
 * **Random J-Archive** picker from the homepage splash link.
-* **Google Sheets** custom games (6 categories × 5 clues, Jeopardy +
-  Double Jeopardy + Final, using the JParty template layout).
+* **Built-in game editor** at `/editor` — point-and-click builder for
+  your own 6×5 Jeopardy / Double Jeopardy boards plus Final Jeopardy;
+  Daily Doubles per clue; JSON import and export. Games are stored as
+  plain JSON files under `./data/games/` (mounted as a Docker volume so
+  they survive container rebuilds). Custom game IDs can mix letters,
+  digits, dashes and underscores — any ID that isn't a pure 1–6 digit
+  number (so it doesn't collide with J-Archive routing).
 * **Daily Doubles** with wager entry on the controller's phone.
 * **Final Jeopardy** with wagering, typed answers, timer, and judging in
   ascending-score order.
@@ -85,14 +91,19 @@ query parameter and defaults to `STUDIOB` ("Studio B") with passphrase
 - **`http://<server>/rooms`** — **Lobby**. Lists live rooms with
   status, lets anyone create a new room (code + display name +
   passphrase).
+- **`http://<server>/editor`** — **Game editor**. Build your own
+  Jeopardy games (6×5 boards + Final), save them under an ID of your
+  choice, and load them from the host page by that ID. Import/export as
+  JSON. Games are server-wide and reusable from any room.
 
 The default room is always available; others are created on demand via
 the lobby and garbage-collected after 24 hours of no sockets.
 
 ## Flow
 
-1. **Host** opens `/host`, pastes a J-Archive game ID (e.g. `7000`) or a
-   Google Sheet file ID, clicks Load. Or Random J-Archive.
+1. **Host** opens `/host`, pastes a J-Archive game ID (e.g. `7000`) or
+   a custom game ID previously built in `/editor`, clicks Load. Or
+   Random J-Archive.
 2. The **main screen** at `/` is open on the TV; players scan the QR,
    enter a name on `/play`, and show up in the lobby.
 3. Host clicks **Start game**.
@@ -116,25 +127,39 @@ Host keyboard shortcuts: `←` correct · `→` wrong · `Space` advance.
 ```
 run.py                 # uvicorn entry point
 server/
-  main.py              # FastAPI app, WebSocket routes, JSON API, QR
+  main.py              # FastAPI app, HTTP + WebSocket routes, QR
   game.py              # Game state machine (ported from jparty/game.py)
-  retrieve.py          # J-Archive, Wayback, and Google Sheets loaders
+  rooms.py             # Multi-room registry
+  retrieve.py          # J-Archive + Wayback loaders + GameData types
+  games_store.py       # On-disk JSON store for editor-built games
   constants.py         # MONIES, timing
 templates/
-  host.html            # host (TV) page
+  board.html           # main TV screen
+  host.html            # host control
   player.html          # phone page
+  lobby.html           # /rooms page
+  editor.html          # /editor page
 static/
   css/*.css
-  js/host.js, player.js, sounds.js
+  js/board.js, host.js, player.js, lobby.js, editor.js, sounds.js
   sounds/              # MP3s transcoded from upstream jparty/data/*.wav
+data/
+  games/*.json         # Editor-built games (mounted as a Docker volume)
 ```
 
 ## Notes
 
-* **One game per server instance** — matches the original single-table
-  behavior. For concurrent games, run more instances on different ports.
-* **No auth** — anyone on the LAN who can reach the port can join as a
-  player; don't expose this to the public internet.
+* **Many concurrent games** — rooms are first-class; the default room
+  `STUDIOB` ("Studio B") boots automatically and the lobby at `/rooms`
+  creates more on demand.
+* **Passphrase gate** — host and player join each need the room's
+  passphrase; the main TV display does not. No account system.
 * **J-Archive HTML** may change; the parser follows the layout used by
   `jparty/retrieve.py` and will fall through to the Wayback Machine on
   HTTP failure.
+* **Custom-game ID rules** — `[A-Za-z0-9_-]{1,32}` and NOT a pure 1–6
+  digit number (those are reserved for J-Archive routing). The editor
+  enforces this both client- and server-side.
+* **Data dir** — `./data/games/` by default, overridable with
+  `JPARTY_DATA_DIR`; the compose file bind-mounts it so edits survive
+  rebuilds.

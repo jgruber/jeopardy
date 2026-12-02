@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JParty — Game Editor</title>
+<link rel="stylesheet" href="/static/css/common.css" />
+<link rel="stylesheet" href="/static/css/editor.css" />
+</head>
+<body class="editor">
+
+<header class="ed-top">
+  <div class="top-left">
+    <span class="brand-sm">JParty</span>
+    <span class="chip">Editor</span>
+    <span id="dirty_chip" class="chip" hidden>Unsaved</span>
+  </div>
+  <div class="top-right">
+    <a href="/rooms" class="link-btn">Rooms</a>
+    <button id="new_btn" class="btn ghost">New</button>
+    <button id="import_btn" class="btn ghost">Import</button>
+    <input id="import_file" type="file" accept="application/json,.json" hidden />
+    <button id="export_btn" class="btn ghost" disabled>Export</button>
+    <button id="save_btn" class="btn primary">Save</button>
+  </div>
+</header>
+
+<main class="ed-main">
+
+  <section class="col games-list">
+    <h2>Custom games</h2>
+    <ul id="games_ul" class="games">
+      <li class="muted">Loading…</li>
+    </ul>
+    <p class="muted small">
+      J-Archive numeric IDs (1–6 digits) are reserved. Your IDs can be any
+      mix of letters, digits, dashes, or underscores — just not pure
+      1–6-digit numbers.
+    </p>
+  </section>
+
+  <section class="col ed-work">
+
+    <div class="meta-card card">
+      <h2>Game details</h2>
+      <div class="meta-grid">
+        <label>
+          <span>Game ID</span>
+          <input id="game_id" maxlength="32" placeholder="e.g. FAMILY-2026" />
+        </label>
+        <label>
+          <span>Name</span>
+          <input id="name" maxlength="80" placeholder="Family Trivia Night" />
+        </label>
+        <label>
+          <span>Author</span>
+          <input id="author" maxlength="40" placeholder="Your name" />
+        </label>
+        <label>
+          <span>Date / season</span>
+          <input id="date" maxlength="40" placeholder="2026-12-02" />
+        </label>
+        <label class="full">
+          <span>Comments</span>
+          <input id="comments" maxlength="200" placeholder="Notes or theme" />
+        </label>
+      </div>
+    </div>
+
+    <div class="round-card card">
+      <h2>Jeopardy round</h2>
+      <div class="board" data-round="single"></div>
+    </div>
+
+    <div class="round-card card">
+      <h2>Double Jeopardy round</h2>
+      <div class="board" data-round="double"></div>
+    </div>
+
+    <div class="final-card card">
+      <h2>Final Jeopardy</h2>
+      <label>
+        <span>Category</span>
+        <input id="final_cat" maxlength="80" />
+      </label>
+      <label>
+        <span>Clue</span>
+        <textarea id="final_text" rows="3" maxlength="600"></textarea>
+      </label>
+      <label>
+        <span>Correct response</span>
+        <textarea id="final_answer" rows="2" maxlength="300"></textarea>
+      </label>
+    </div>
+
+    <div id="status_bar" class="status-bar"></div>
+
+  </section>
+</main>
+
+<!-- Clue editor drawer -->
+<div id="clue_drawer" class="drawer hidden" aria-hidden="true">
+  <div class="drawer-panel">
+    <header>
+      <h3 id="drawer_title">Clue</h3>
+      <button id="drawer_close" class="btn ghost">Close</button>
+    </header>
+    <label>
+      <span>Clue</span>
+      <textarea id="drawer_text" rows="4" maxlength="600"
+                placeholder="Shown to players"></textarea>
+    </label>
+    <label>
+      <span>Correct response</span>
+      <textarea id="drawer_answer" rows="2" maxlength="300"
+                placeholder='"What is …"'></textarea>
+    </label>
+    <label class="check">
+      <input id="drawer_dd" type="checkbox" />
+      <span>Daily Double</span>
+    </label>
+    <footer>
+      <button id="drawer_clear" class="btn ghost">Clear</button>
+      <button id="drawer_save" class="btn primary">Done</button>
+    </footer>
+  </div>
+</div>
+
+<script src="/static/js/editor.js"></script>
+</body>
+</html>

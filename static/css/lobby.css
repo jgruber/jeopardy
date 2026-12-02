@@ -7,7 +7,22 @@
 .lob-top {
   padding: 16px 20px;
   border-bottom: 1px solid #2b3470;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
+.lob-top .link-btn {
+  background: #1a2258;
+  color: #e8ecff;
+  text-decoration: none;
+  padding: 8px 14px;
+  border: 1px solid #2b3470;
+  border-radius: 7px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.lob-top .link-btn:hover { background: #243278; }
 .brand {
   font-family: "Impact","Arial Black",sans-serif;
   color: var(--jp-gold);

@@ -13,6 +13,9 @@ services:
     environment:
       JPARTY_HOST: "0.0.0.0"
       JPARTY_PORT: "8000"
+      JPARTY_DATA_DIR: "/app/data"
     volumes:
       # Drop real MP3s here to replace the Web Audio fallbacks.
       - ./static/sounds:/app/static/sounds:ro
+      # Custom games built in the editor live here; survives container rebuilds.
+      - ./data:/app/data
