@@ -1,0 +1,110 @@
+# JParty-Web
+
+A web rewrite of [stuartthomas25/JParty](https://github.com/stuartthomas25/JParty).
+The original is a PyQt6 desktop app with a tornado WebSocket server for phone
+buzzers; this version drops the desktop UI and ships one Python server
+(FastAPI + Uvicorn) that renders both the host page (the TV / big screen,
+keyboard-driven) and the player page (phone buzzers) in a browser.
+
+## Features kept
+
+* **J-Archive** loading by numeric game ID — with Internet Archive Wayback
+  fallback when j-archive.com is down or the page was pulled.
+* **Random J-Archive** picker from the homepage splash link.
+* **Google Sheets** custom games (6 categories × 5 clues, Jeopardy +
+  Double Jeopardy + Final, using the JParty template layout).
+* **Daily Doubles** with wager entry on the controller's phone.
+* **Final Jeopardy** with wagering, typed answers, timer, and judging in
+  ascending-score order.
+* **Sounds**: theme, Daily Double sting, applause, stumped, Final music.
+  Drop MP3s in `static/sounds/` or let the built-in Web Audio placeholders
+  stand in.
+* **Lowest-score starts each round / after a correct answer** rules.
+* Host adjudicates with keyboard: `Space` = advance, `←` = correct,
+  `→` = incorrect, `Esc` = restart. Manual ±100 score buttons on each
+  player card.
+
+## Install (local Python)
+
+```bash
+cd /data/project/jeopardy
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Run (local Python)
+
+```bash
+python run.py                 # LAN-bound on :8000
+python run.py --port 9000     # pick a port
+python run.py --reload        # dev auto-reload
+```
+
+## Run with Docker
+
+```bash
+docker build -t jparty-web .
+docker run --rm --network host jparty-web
+```
+
+Or with Compose:
+
+```bash
+docker compose up -d        # host networking (phones can reach the LAN IP)
+docker compose logs -f
+docker compose down
+```
+
+The compose file uses `network_mode: host` so the QR code on the host page
+points at the host machine's real LAN IP and phones on the same Wi-Fi can
+connect. Swap to bridged networking by commenting `network_mode` out and
+uncommenting the `ports:` block — if you do, the auto-detected QR URL still
+works as long as you hit the server from the LAN IP in the first place.
+
+Drop MP3s into `./static/sounds/` to replace the Web Audio fallbacks
+(mounted read-only into the container).
+
+Then on the host machine open `http://localhost:8000/` for the host view.
+The welcome screen shows a QR code pointing at your LAN IP; players scan it
+on their phones (same Wi-Fi), enter a name, and are in the lobby.
+
+## Flow
+
+1. **Host**: paste a J-Archive game ID (e.g. `7000`) or a Google Sheet file
+   ID and click Load. Or click Random J-Archive.
+2. Players scan the QR and join.
+3. Host clicks **Start game**.
+4. Host clicks a value on the board to open a clue; press `Space` to open
+   buzzers. First buzz wins; host judges with `←` / `→`. Daily Doubles
+   skip buzzing and go straight to the controller.
+5. Final Jeopardy: category reveals, players wager on their phones, host
+   advances, players type answers against a 30s timer, then host reveals
+   each player in ascending score order.
+
+## File layout
+
+```
+run.py                 # uvicorn entry point
+server/
+  main.py              # FastAPI app, WebSocket routes, JSON API, QR
+  game.py              # Game state machine (ported from jparty/game.py)
+  retrieve.py          # J-Archive, Wayback, and Google Sheets loaders
+  constants.py         # MONIES, timing
+templates/
+  host.html            # host (TV) page
+  player.html          # phone page
+static/
+  css/*.css
+  js/host.js, player.js, sounds.js
+  sounds/              # drop mp3s here (optional)
+```
+
+## Notes
+
+* **One game per server instance** — matches the original single-table
+  behavior. For concurrent games, run more instances on different ports.
+* **No auth** — anyone on the LAN who can reach the port can join as a
+  player; don't expose this to the public internet.
+* **J-Archive HTML** may change; the parser follows the layout used by
+  `jparty/retrieve.py` and will fall through to the Wayback Machine on
+  HTTP failure.

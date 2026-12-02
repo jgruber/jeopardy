@@ -1,0 +1,56 @@
+/* Shared styles */
+:root {
+  --jp-blue: #0b1aa8;
+  --jp-blue-dark: #050c5c;
+  --jp-blue-deep: #020838;
+  --jp-gold: #d69f4c;
+  --jp-cream: #f7e7bd;
+  --jp-white: #ffffff;
+  --jp-red: #c22;
+  --jp-green: #2b8a3e;
+  --jp-ink: #0a0a1a;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--jp-blue-deep);
+  color: var(--jp-white);
+}
+
+button {
+  background: var(--jp-gold);
+  color: var(--jp-ink);
+  border: 0;
+  padding: 10px 16px;
+  font-size: 1rem;
+  font-weight: 700;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button:disabled {
+  background: #665;
+  color: #222;
+  cursor: not-allowed;
+}
+button.secondary {
+  background: transparent;
+  color: var(--jp-cream);
+  border: 2px solid var(--jp-gold);
+}
+
+input, textarea {
+  width: 100%;
+  padding: 10px;
+  font-size: 1rem;
+  border-radius: 6px;
+  border: 1px solid #334;
+  background: #0f1540;
+  color: var(--jp-white);
+}
+
+.hidden { display: none !important; }
+.hint { color: #aab; font-size: 0.85rem; }
+.screen { min-height: 100vh; }

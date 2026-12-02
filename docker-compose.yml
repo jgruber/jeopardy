@@ -1,0 +1,18 @@
+services:
+  jparty:
+    build: .
+    image: jparty-web:latest
+    container_name: jparty
+    restart: unless-stopped
+    # Host networking lets phones on the LAN reach the server at the host's
+    # IP and the QR-code URL "just works". If you'd rather use bridged
+    # networking, comment network_mode out and uncomment the ports: block.
+    network_mode: host
+    # ports:
+    #   - "8000:8000"
+    environment:
+      JPARTY_HOST: "0.0.0.0"
+      JPARTY_PORT: "8000"
+    volumes:
+      # Drop real MP3s here to replace the Web Audio fallbacks.
+      - ./static/sounds:/app/static/sounds:ro

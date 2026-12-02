@@ -1,0 +1,103 @@
+.player { padding: 0; }
+
+.brand {
+  font-family: "Impact", "Arial Black", sans-serif;
+  color: var(--jp-gold);
+  font-size: 3rem;
+  text-align: center;
+  letter-spacing: 2px;
+  text-shadow: 2px 2px 0 #000;
+  margin: 20px 0 10px;
+}
+.join-card {
+  max-width: 420px;
+  margin: 0 auto;
+  background: var(--jp-blue-dark);
+  padding: 20px;
+  border-radius: 10px;
+}
+.join-card label { display: block; margin-bottom: 6px; font-weight: 600; }
+.join-card input { margin-bottom: 10px; }
+.join-card button { width: 100%; }
+
+#play {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: 10px;
+}
+#play header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--jp-blue-dark);
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.me { font-weight: 700; }
+.score { color: var(--jp-gold); font-weight: 700; font-size: 1.2rem; }
+
+.status {
+  text-align: center;
+  color: var(--jp-cream);
+  min-height: 1.5em;
+  margin-bottom: 10px;
+  padding: 0 8px;
+}
+
+.buzzer {
+  flex: 1;
+  width: 100%;
+  min-height: 300px;
+  font-family: "Impact", "Arial Black", sans-serif;
+  font-size: clamp(3rem, 15vw, 7rem);
+  letter-spacing: 4px;
+  background: #555;
+  color: #aaa;
+  border-radius: 20px;
+  touch-action: manipulation;
+  user-select: none;
+  transition: background 0.1s, transform 0.05s;
+}
+.buzzer.ready {
+  background: #c22;
+  color: white;
+  box-shadow: 0 10px 0 #700, 0 12px 20px rgba(0,0,0,.4);
+}
+.buzzer.ready:active { transform: translateY(6px); box-shadow: 0 4px 0 #700; }
+.buzzer.locked {
+  background: #333; color: #777;
+}
+.buzzer.buzzed { background: var(--jp-gold); color: var(--jp-ink); }
+
+.panel {
+  background: var(--jp-blue-dark);
+  padding: 16px;
+  border-radius: 8px;
+  margin-top: 10px;
+}
+.panel h3 { margin-top: 0; color: var(--jp-cream); }
+.panel input { margin-bottom: 8px; }
+.panel button { width: 100%; }
+
+.player-bar {
+  display: flex;
+  overflow-x: auto;
+  gap: 8px;
+  padding: 10px 0;
+  margin-top: auto;
+}
+.player-bar .mini {
+  flex: 0 0 auto;
+  background: var(--jp-blue-dark);
+  padding: 6px 10px;
+  border-radius: 6px;
+  min-width: 80px;
+  text-align: center;
+  font-size: 0.85rem;
+}
+.player-bar .mini.controller { border: 2px solid var(--jp-gold); }
+.player-bar .mini.winner { background: var(--jp-gold); color: var(--jp-ink); }
+.player-bar .mini .sc { font-weight: 700; color: var(--jp-gold); }
+.player-bar .mini.winner .sc { color: var(--jp-ink); }

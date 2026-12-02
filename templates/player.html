@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<title>JParty — Buzzer</title>
+<link rel="stylesheet" href="/static/css/common.css" />
+<link rel="stylesheet" href="/static/css/player.css" />
+</head>
+<body class="player">
+
+<section id="join" class="screen">
+  <h1 class="brand">JParty</h1>
+  <div class="join-card">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="20" placeholder="Your name" />
+    <button id="join_btn">Join</button>
+    <p id="join_status" class="hint"></p>
+  </div>
+</section>
+
+<section id="play" class="screen hidden">
+  <header>
+    <div class="me"><span id="my_name"></span></div>
+    <div class="score">$<span id="my_score">0</span></div>
+  </header>
+
+  <div id="status" class="status"></div>
+
+  <button id="buzzer" class="buzzer" disabled>BUZZ</button>
+
+  <div id="wager_panel" class="panel hidden">
+    <h3 id="wager_title">Wager</h3>
+    <p id="wager_cap" class="hint"></p>
+    <input id="wager_input" type="number" min="0" step="1" />
+    <button id="wager_submit">Submit wager</button>
+  </div>
+
+  <div id="final_answer_panel" class="panel hidden">
+    <h3>Your answer</h3>
+    <input id="final_answer_input" type="text" placeholder="What is…" />
+    <button id="final_answer_submit">Submit</button>
+    <p class="hint">Format as a question for style points.</p>
+  </div>
+
+  <footer id="player_bar" class="player-bar"></footer>
+</section>
+
+<script src="/static/js/player.js"></script>
+</body>
+</html>

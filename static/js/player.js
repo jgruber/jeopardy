@@ -1,0 +1,236 @@
+// Player (phone) controller.
+
+(function () {
+  const $ = (id) => document.getElementById(id);
+
+  let pid = sessionStorage.getItem("jp_pid");
+  let token = sessionStorage.getItem("jp_token");
+  let ws = null;
+  let state = null;
+  let finalAnswerSubmitted = false;
+  let wagerLockedState = null;
+
+  $("join_btn").addEventListener("click", async () => {
+    const name = $("name").value.trim();
+    if (!name) { $("join_status").textContent = "Enter a name first"; return; }
+    $("join_btn").disabled = true;
+    $("join_status").textContent = "Joining…";
+    try {
+      const r = await fetch("/api/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || "join failed");
+      pid = j.pid; token = j.token;
+      sessionStorage.setItem("jp_pid", pid);
+      sessionStorage.setItem("jp_token", token);
+      sessionStorage.setItem("jp_name", j.name);
+      connect();
+    } catch (e) {
+      $("join_status").textContent = "Error: " + e.message;
+      $("join_btn").disabled = false;
+    }
+  });
+
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws/player?pid=${encodeURIComponent(pid)}&token=${encodeURIComponent(token)}`);
+    ws.addEventListener("open", () => {
+      $("join").classList.add("hidden");
+      $("play").classList.remove("hidden");
+    });
+    ws.addEventListener("message", (ev) => {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === "state") {
+        state = msg.snapshot;
+        render();
+      }
+    });
+    ws.addEventListener("close", (ev) => {
+      if (ev.code === 4401 || ev.code === 4400) {
+        // Not a valid session; drop the stored one.
+        sessionStorage.removeItem("jp_pid");
+        sessionStorage.removeItem("jp_token");
+        pid = null; token = null;
+        $("play").classList.add("hidden");
+        $("join").classList.remove("hidden");
+        $("join_btn").disabled = false;
+        $("join_status").textContent = "Session expired, rejoin";
+        return;
+      }
+      setStatus("Reconnecting…");
+      setTimeout(connect, 1000);
+    });
+  }
+
+  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+  function setStatus(txt) { $("status").textContent = txt || ""; }
+
+  // Buzzer. Keep a very fast local gate so double-taps don't stall.
+  const buzzer = $("buzzer");
+  function doBuzz() {
+    if (!state || !state.can_buzz || buzzer.classList.contains("buzzed")) return;
+    buzzer.classList.add("buzzed");
+    send({ type: "buzz" });
+    try { navigator.vibrate && navigator.vibrate(60); } catch {}
+  }
+  buzzer.addEventListener("pointerdown", (e) => { e.preventDefault(); doBuzz(); });
+  buzzer.addEventListener("keydown", (e) => {
+    if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); doBuzz(); }
+  });
+
+  $("wager_submit").addEventListener("click", () => {
+    const val = parseInt($("wager_input").value || "0", 10);
+    if (!state) return;
+    if (state.state === "dd_wager") {
+      send({ type: "dd_wager", wager: val });
+    } else if (state.state === "final_category") {
+      send({ type: "final_wager", wager: val });
+      wagerLockedState = "final_category";
+    }
+  });
+
+  let finalAnswerTimer = null;
+  function pushFinalAnswer() {
+    const v = $("final_answer_input").value || "";
+    send({ type: "final_answer", answer: v });
+  }
+  $("final_answer_input").addEventListener("input", () => {
+    clearTimeout(finalAnswerTimer);
+    finalAnswerTimer = setTimeout(pushFinalAnswer, 400);
+  });
+  $("final_answer_submit").addEventListener("click", () => {
+    pushFinalAnswer();
+    finalAnswerSubmitted = true;
+    $("final_answer_submit").disabled = true;
+    $("final_answer_submit").textContent = "Submitted";
+  });
+
+  // Try reconnecting if we have a session already.
+  if (pid && token) {
+    $("name").value = sessionStorage.getItem("jp_name") || "";
+    connect();
+  }
+
+  function render() {
+    $("my_name").textContent = state.name;
+    $("my_score").textContent = state.score;
+
+    // Buzzer state
+    buzzer.classList.remove("ready","locked","buzzed");
+    if (state.can_buzz) {
+      buzzer.classList.add("ready");
+      buzzer.disabled = false;
+      buzzer.textContent = "BUZZ";
+    } else if (state.is_answering) {
+      buzzer.classList.add("buzzed");
+      buzzer.textContent = "YOU";
+      buzzer.disabled = true;
+    } else if (state.locked_out) {
+      buzzer.classList.add("locked");
+      buzzer.textContent = "LOCKED";
+      buzzer.disabled = true;
+    } else if (state.state === "clue") {
+      buzzer.classList.add("locked");
+      buzzer.textContent = "WAIT";
+      buzzer.disabled = true;
+    } else {
+      buzzer.disabled = true;
+      buzzer.textContent = statusLabel();
+    }
+
+    // Wager panel
+    const showDD = (state.state === "dd_wager" && state.is_controller);
+    const showFinalWager = (state.state === "final_category");
+    const wp = $("wager_panel");
+    if (showDD || showFinalWager) {
+      wp.classList.remove("hidden");
+      if (showDD) {
+        $("wager_title").textContent = "Daily Double Wager";
+        $("wager_cap").textContent = "Cap: $" + state.dd_wager_cap;
+        $("wager_input").max = state.dd_wager_cap;
+      } else {
+        $("wager_title").textContent = "Final Jeopardy Wager";
+        const cap = Math.max(state.score, 0);
+        $("wager_cap").textContent = "Cap: $" + cap + (state.wager ? ` (locked: $${state.wager})` : "");
+        $("wager_input").max = cap;
+      }
+      $("wager_submit").disabled = (showFinalWager && state.wager > 0);
+      $("wager_submit").textContent = (showFinalWager && state.wager > 0) ? "Locked" : "Submit wager";
+    } else {
+      wp.classList.add("hidden");
+    }
+
+    // Reset wager locked flag when the state changes away
+    if (wagerLockedState && state.state !== wagerLockedState) {
+      wagerLockedState = null;
+    }
+
+    // Final answer panel
+    const showFinalAns = (state.state === "final_clue");
+    const fa = $("final_answer_panel");
+    if (showFinalAns) {
+      fa.classList.remove("hidden");
+      if (!finalAnswerSubmitted) {
+        $("final_answer_submit").disabled = false;
+        $("final_answer_submit").textContent = "Submit";
+      }
+    } else {
+      fa.classList.add("hidden");
+      if (state.state === "final_judge" || state.state === "end") {
+        finalAnswerSubmitted = false;
+      }
+    }
+
+    // Status line
+    setStatus(statusLabel());
+
+    // Player bar
+    const pb = $("player_bar");
+    pb.innerHTML = "";
+    state.players.forEach(p => {
+      const d = document.createElement("div");
+      d.className = "mini";
+      if (p.pid === state.controller_pid) d.classList.add("controller");
+      if (state.winner_pids && state.winner_pids.includes(p.pid)) d.classList.add("winner");
+      d.innerHTML = `<div>${esc(p.name)}</div><div class="sc">$${p.score}</div>`;
+      pb.appendChild(d);
+    });
+  }
+
+  function statusLabel() {
+    if (!state) return "";
+    switch (state.state) {
+      case "welcome": return "Waiting for game to start…";
+      case "round_intro":
+        return state.round_index === 2 ? "Final Jeopardy coming up…"
+          : (state.round_index === 1 ? "Double Jeopardy!" : "Jeopardy!");
+      case "board": return state.is_controller
+        ? "Pick a clue (on the host screen)" : "Waiting for a clue…";
+      case "dd_wager": return state.is_controller
+        ? "Enter your Daily Double wager" : "Waiting on Daily Double wager…";
+      case "clue":
+        if (state.active_category) return state.active_category + " — $" + state.active_value;
+        return "Clue incoming…";
+      case "answering": return state.is_answering ? "ANSWER!" : "Someone buzzed in";
+      case "final_category":
+        return "Final: " + (state.final_category || "—") + " — place your wager";
+      case "final_clue": return "Type your answer — time is ticking";
+      case "final_judge": return state.final_judge_pid === state.pid
+        ? "Reveal your answer" : "Waiting for judging…";
+      case "end":
+        if (state.winner_pids && state.winner_pids.includes(state.pid)) return "🏆 You won!";
+        return "Game over";
+      default: return "";
+    }
+  }
+
+  function esc(s) {
+    return String(s ?? "")
+      .replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  }
+})();
