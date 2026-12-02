@@ -190,7 +190,7 @@ class Game:
         self.round_index = 0
         self._pick_controller()
         self.state = STATE_BOARD
-        self.sound = None
+        self.sound = "board_fill"
         self.message = "Round 1 — Jeopardy!"
 
     def _randomize_daily_doubles(self) -> None:
@@ -500,6 +500,8 @@ class Game:
         if self.state == STATE_ROUND_INTRO:
             if self.round_index < 2:
                 self.state = STATE_BOARD
+                # Fresh round, fresh board — play the board-fill whoosh.
+                self.sound = "board_fill"
             else:
                 self.state = STATE_FINAL_CATEGORY
                 # Open wagers on all players
