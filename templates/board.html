@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JParty — Board</title>
+<link rel="stylesheet" href="/static/css/common.css" />
+<link rel="stylesheet" href="/static/css/board.css" />
+</head>
+<body class="board-view">
+
+<!-- Pre-game welcome -->
+<section id="welcome" class="screen">
+  <h1 class="brand">JParty</h1>
+  <div class="setup">
+    <div class="setup-col center">
+      <h2>Join the game</h2>
+      <img id="qr" src="{{ qr_data_url }}" alt="QR" />
+      <div class="join-url"><a href="{{ join_url }}" target="_blank">{{ join_url }}</a></div>
+    </div>
+    <div class="setup-col">
+      <h2>Players (<span id="player_count">0</span>)</h2>
+      <ul id="player_list" class="player-list"></ul>
+      <p id="wait_hint" class="hint">Waiting for the host to start the game…</p>
+    </div>
+  </div>
+</section>
+
+<!-- In-game -->
+<section id="game" class="screen hidden">
+  <header id="topbar">
+    <div id="round_label">Round 1</div>
+    <div id="message_bar"></div>
+  </header>
+
+  <div id="board_wrap" class="board-wrap">
+    <div id="board" class="board"></div>
+  </div>
+
+  <!-- Clue overlay (NO answer; board display never shows the answer) -->
+  <div id="clue_view" class="clue-view hidden">
+    <div class="clue-card">
+      <div class="clue-cat" id="clue_cat"></div>
+      <div class="clue-value" id="clue_value"></div>
+      <div class="clue-text" id="clue_text"></div>
+      <div class="timer-bar"><div id="timer_fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Daily double overlay -->
+  <div id="dd_view" class="clue-view hidden">
+    <div class="clue-card">
+      <div class="dd-splash">DAILY DOUBLE</div>
+      <div class="clue-cat" id="dd_cat"></div>
+      <div class="clue-text">Waiting for <span id="dd_player">—</span>'s wager…</div>
+    </div>
+  </div>
+
+  <!-- Final overlay -->
+  <div id="final_view" class="clue-view hidden">
+    <div class="clue-card">
+      <div class="dd-splash">FINAL JEOPARDY</div>
+      <div class="clue-cat" id="final_cat"></div>
+      <div id="final_body"></div>
+    </div>
+  </div>
+
+  <!-- End overlay -->
+  <div id="end_view" class="clue-view hidden">
+    <div class="clue-card">
+      <div class="dd-splash">GAME OVER</div>
+      <div id="end_body"></div>
+    </div>
+  </div>
+
+  <footer id="scoreboard" class="scoreboard"></footer>
+</section>
+
+<audio id="snd_theme" src="/static/sounds/theme.mp3" preload="auto"></audio>
+<audio id="snd_dd" src="/static/sounds/dd.mp3" preload="auto"></audio>
+<audio id="snd_applause" src="/static/sounds/applause.mp3" preload="auto"></audio>
+<audio id="snd_stumped" src="/static/sounds/stumped.mp3" preload="auto"></audio>
+<audio id="snd_final" src="/static/sounds/final.mp3" preload="auto"></audio>
+
+<script src="/static/js/sounds.js"></script>
+<script src="/static/js/board.js"></script>
+</body>
+</html>

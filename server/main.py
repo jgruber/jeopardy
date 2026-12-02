@@ -55,6 +55,7 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 class Connections:
     def __init__(self) -> None:
         self.host_sockets: set[WebSocket] = set()
+        self.board_sockets: set[WebSocket] = set()
         # pid -> set of sockets (allow multiple tabs for same player)
         self.player_sockets: dict[str, set[WebSocket]] = {}
 
@@ -63,6 +64,12 @@ class Connections:
 
     async def remove_host(self, ws: WebSocket) -> None:
         self.host_sockets.discard(ws)
+
+    async def add_board(self, ws: WebSocket) -> None:
+        self.board_sockets.add(ws)
+
+    async def remove_board(self, ws: WebSocket) -> None:
+        self.board_sockets.discard(ws)
 
     async def add_player(self, pid: str, ws: WebSocket) -> None:
         self.player_sockets.setdefault(pid, set()).add(ws)
@@ -84,6 +91,17 @@ class Connections:
         for d in dead:
             self.host_sockets.discard(d)
 
+    async def send_to_board(self, msg: dict) -> None:
+        payload = json.dumps(msg)
+        dead = []
+        for ws in list(self.board_sockets):
+            try:
+                await ws.send_text(payload)
+            except Exception:
+                dead.append(ws)
+        for d in dead:
+            self.board_sockets.discard(d)
+
     async def send_to_player(self, pid: str, msg: dict) -> None:
         sockets = self.player_sockets.get(pid, set())
         if not sockets:
@@ -103,11 +121,16 @@ connections = Connections()
 
 
 async def broadcast() -> None:
-    """Push the current snapshot to every connected host and player."""
+    """Push the current snapshot to every connected host, board, and player."""
+    snap = game.host_snapshot()
     try:
-        await connections.send_to_host({"type": "state", "snapshot": game.host_snapshot()})
+        await connections.send_to_host({"type": "state", "snapshot": snap})
     except Exception:
         log.exception("host broadcast failed")
+    try:
+        await connections.send_to_board({"type": "state", "snapshot": snap})
+    except Exception:
+        log.exception("board broadcast failed")
     for pid in list(game.players.keys()):
         if pid in connections.player_sockets:
             try:
@@ -150,14 +173,22 @@ def _qr_data_url(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
-async def host_page(request: Request):
+async def board_page(request: Request):
+    """The shared/main display: board, clue text, scores, and the join QR."""
     ip = _local_ip()
     port = request.url.port or 8000
     join_url = f"http://{ip}:{port}/play"
-    return templates.TemplateResponse(request, "host.html", {
+    return templates.TemplateResponse(request, "board.html", {
         "join_url": join_url,
         "qr_data_url": _qr_data_url(join_url),
     })
+
+
+@app.get("/host", response_class=HTMLResponse)
+async def host_page(request: Request):
+    """Private control panel: load game, pick clues, see answers, judge,
+    adjust scores."""
+    return templates.TemplateResponse(request, "host.html", {})
 
 
 @app.get("/play", response_class=HTMLResponse)
@@ -234,6 +265,22 @@ async def api_restart():
 # WebSockets
 # ---------------------------------------------------------------------------
 
+@app.websocket("/ws/board")
+async def ws_board(ws: WebSocket):
+    """Read-only state feed for the main display."""
+    await ws.accept()
+    await connections.add_board(ws)
+    try:
+        await ws.send_text(json.dumps({"type": "state", "snapshot": game.host_snapshot()}))
+        while True:
+            # Discard whatever a display sends; it has no commands.
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await connections.remove_board(ws)
+
+
 @app.websocket("/ws/host")
 async def ws_host(ws: WebSocket):
     await ws.accept()
@@ -287,6 +334,9 @@ async def handle_host_msg(msg: dict) -> None:
 async def ws_player(ws: WebSocket):
     pid = ws.query_params.get("pid")
     token = ws.query_params.get("token")
+    # Accept first so the close code reaches the client; closing before accept
+    # just returns HTTP 403 and loses the code.
+    await ws.accept()
     if not pid or not token:
         await ws.close(code=4400)
         return
@@ -294,7 +344,6 @@ async def ws_player(ws: WebSocket):
     if p is None or p.token != token:
         await ws.close(code=4401)
         return
-    await ws.accept()
     p.connected = True
     await connections.add_player(pid, ws)
     await broadcast()

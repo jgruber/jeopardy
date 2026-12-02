@@ -3,101 +3,79 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>JParty — Host</title>
+<title>JParty — Host Control</title>
 <link rel="stylesheet" href="/static/css/common.css" />
 <link rel="stylesheet" href="/static/css/host.css" />
 </head>
-<body class="host">
+<body class="host-ctrl">
 
-<!-- Welcome / setup overlay -->
-<section id="welcome" class="screen">
-  <h1 class="brand">JParty</h1>
-  <div class="setup">
-    <div class="setup-col">
-      <h2>Load a game</h2>
-      <div class="field">
-        <label for="game_id">Game ID or Sheet ID</label>
-        <input id="game_id" placeholder="e.g. 7000 or a Google Sheet file ID" />
-      </div>
-      <div class="row">
-        <button id="load_btn">Load</button>
-        <button id="random_btn" class="secondary">Random J-Archive</button>
-      </div>
-      <p id="load_status" class="hint">Numeric IDs &lt; 7 digits → J-Archive (with Wayback fallback). Longer IDs → Google Sheet.</p>
-      <div id="game_meta" class="game-meta hidden"></div>
-    </div>
-    <div class="setup-col center">
-      <h2>Players join here</h2>
-      <img id="qr" src="{{ qr_data_url }}" alt="QR" />
-      <div class="join-url"><a href="{{ join_url }}" target="_blank">{{ join_url }}</a></div>
-    </div>
-    <div class="setup-col">
-      <h2>Players (<span id="player_count">0</span>)</h2>
-      <ul id="player_list" class="player-list"></ul>
-      <button id="start_btn" disabled>Start game</button>
-      <p class="hint">Need at least one connected player and a loaded game.</p>
-    </div>
+<header class="ctrl-top">
+  <div class="brand-sm">JParty Host</div>
+  <div id="round_label">—</div>
+  <div id="message_bar"></div>
+  <div class="top-actions">
+    <a id="board_link" href="/" target="_blank" class="secondary-link">Open main screen ↗</a>
+    <button id="restart_btn" class="btn-restart">Restart</button>
   </div>
-</section>
+</header>
 
-<!-- In-game -->
-<section id="game" class="screen hidden">
-  <header id="topbar">
-    <div id="round_label">Round 1</div>
-    <div id="message_bar"></div>
-    <div id="hint_bar"></div>
-  </header>
+<main class="ctrl-main">
 
-  <div id="board_wrap" class="board-wrap">
-    <div id="board" class="board"></div>
-  </div>
-
-  <!-- Clue overlay -->
-  <div id="clue_view" class="clue-view hidden">
-    <div class="clue-card">
-      <div class="clue-cat" id="clue_cat"></div>
-      <div class="clue-value" id="clue_value"></div>
-      <div class="clue-text" id="clue_text"></div>
-      <div class="clue-answer hidden" id="clue_answer"></div>
-      <div class="clue-meta" id="clue_meta"></div>
+  <!-- Pre-game setup -->
+  <section id="setup_panel" class="panel">
+    <h2>Load a game</h2>
+    <div class="field">
+      <label for="game_id">Game ID or Google Sheet ID</label>
+      <input id="game_id" placeholder="e.g. 7000 or a Google Sheet file ID" />
     </div>
-  </div>
-
-  <!-- Daily double overlay -->
-  <div id="dd_view" class="clue-view hidden">
-    <div class="clue-card">
-      <div class="dd-splash">DAILY DOUBLE</div>
-      <div class="clue-cat" id="dd_cat"></div>
-      <div class="clue-text">Waiting for <span id="dd_player">—</span>'s wager…</div>
-      <div class="clue-meta" id="dd_wait"></div>
+    <div class="row">
+      <button id="load_btn">Load</button>
+      <button id="random_btn" class="secondary">Random J-Archive</button>
     </div>
-  </div>
+    <p id="load_status" class="hint">Numeric IDs &lt; 7 digits → J-Archive (with Wayback fallback). Longer IDs → Google Sheet.</p>
+    <div id="game_meta" class="game-meta hidden"></div>
+    <button id="start_btn" class="start" disabled>Start game</button>
+    <p class="hint">Needs at least one connected player and a loaded game.</p>
+  </section>
 
-  <!-- Final overlay -->
-  <div id="final_view" class="clue-view hidden">
-    <div class="clue-card">
-      <div class="dd-splash">FINAL JEOPARDY</div>
-      <div class="clue-cat" id="final_cat"></div>
-      <div id="final_body"></div>
+  <!-- Active clue card -->
+  <section id="clue_panel" class="panel hidden">
+    <div class="panel-head">
+      <div><strong id="ap_cat">—</strong></div>
+      <div id="ap_value" class="value">—</div>
     </div>
-  </div>
+    <div id="ap_text" class="clue-q"></div>
+    <div id="ap_answer" class="clue-a"></div>
+    <div id="ap_timer" class="ctrl-timer"><div id="ap_timer_fill"></div></div>
+    <div id="ap_buzzed" class="buzzed-line hidden"></div>
+    <div id="ap_controls" class="ctrl-row"></div>
+  </section>
 
-  <!-- End overlay -->
-  <div id="end_view" class="clue-view hidden">
-    <div class="clue-card">
-      <div class="dd-splash">GAME OVER</div>
-      <div id="end_body"></div>
-    </div>
-  </div>
+  <!-- Clue picker -->
+  <section id="picker_panel" class="panel hidden">
+    <h2>Pick a clue</h2>
+    <p class="hint" id="picker_hint"></p>
+    <div id="picker_board" class="picker-board"></div>
+  </section>
 
-  <footer id="scoreboard" class="scoreboard"></footer>
-</section>
+  <!-- Final Jeopardy host view -->
+  <section id="final_panel" class="panel hidden">
+    <h2 id="final_phase_label">Final Jeopardy</h2>
+    <div id="final_detail"></div>
+    <div id="final_controls" class="ctrl-row"></div>
+  </section>
 
-<audio id="snd_theme" src="/static/sounds/theme.mp3" preload="auto"></audio>
+  <!-- Players / score adjust -->
+  <section id="players_panel" class="panel">
+    <h2>Players (<span id="player_count">0</span>)</h2>
+    <div id="player_cards" class="player-cards"></div>
+  </section>
+
+</main>
+
 <audio id="snd_dd" src="/static/sounds/dd.mp3" preload="auto"></audio>
 <audio id="snd_applause" src="/static/sounds/applause.mp3" preload="auto"></audio>
 <audio id="snd_stumped" src="/static/sounds/stumped.mp3" preload="auto"></audio>
-<audio id="snd_final" src="/static/sounds/final.mp3" preload="auto"></audio>
 
 <script src="/static/js/sounds.js"></script>
 <script src="/static/js/host.js"></script>

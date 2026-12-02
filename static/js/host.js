@@ -1,5 +1,7 @@
-// Host page controller. Opens /ws/host, renders the board and overlays, and
-// forwards keyboard commands (Space / Left / Right / number keys).
+// Host control panel.
+// The board page (/) is read-only; this page (/host) is what the human
+// running the game uses: load a game, pick clues, see answers, judge
+// right/wrong, adjust scores.
 
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -11,43 +13,27 @@
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/ws/host`);
     ws.addEventListener("message", (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
-      if (msg.type === "state") {
-        state = msg.snapshot;
-        render();
-      } else if (msg.type === "error") {
-        setMsg("Error: " + msg.message);
-      }
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === "state") { state = msg.snapshot; render(); }
+      else if (msg.type === "error") { $("message_bar").textContent = "⚠ " + msg.message; }
     });
-    ws.addEventListener("close", () => {
-      setMsg("Reconnecting…");
-      setTimeout(connect, 1000);
-    });
+    ws.addEventListener("close", () => setTimeout(connect, 1000));
   }
-
   function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
 
-  function setMsg(txt) { $("message_bar").textContent = txt || ""; }
-
-  // ---- Setup screen handlers ----
-  $("load_btn").addEventListener("click", async () => {
-    await loadGame({ game_id: $("game_id").value });
-  });
-  $("random_btn").addEventListener("click", async () => {
-    await loadGame({ random: true });
-  });
+  // Game loading
+  $("load_btn").addEventListener("click", async () => loadGame({ game_id: $("game_id").value }));
+  $("random_btn").addEventListener("click", async () => loadGame({ random: true }));
   async function loadGame(payload) {
     $("load_status").textContent = "Loading…";
     try {
       const r = await fetch("/api/load_game", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "load failed");
-      $("load_status").textContent = "Loaded: " + (j.data.date || j.data.game_id);
+      $("load_status").textContent = "Loaded.";
       renderGameMeta(j.data);
     } catch (e) {
       $("load_status").textContent = "Error: " + e.message;
@@ -60,276 +46,249 @@
       <div><strong>Date:</strong> ${esc(d.date) || "—"}</div>
       <div><strong>Source:</strong> ${esc(d.source)}</div>
       <div><strong>Game ID:</strong> ${esc(d.game_id)}</div>
-      ${d.comments ? `<div><em>${esc(d.comments)}</em></div>` : ""}
-    `;
+      ${d.comments ? `<div><em>${esc(d.comments)}</em></div>` : ""}`;
   }
+
   $("start_btn").addEventListener("click", async () => {
     const r = await fetch("/api/start", { method: "POST" });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
-      setMsg("Can't start: " + (j.detail || "unknown"));
+      $("message_bar").textContent = "Can't start: " + (j.detail || "unknown");
     }
   });
+  $("restart_btn").addEventListener("click", () => {
+    if (confirm("Restart the whole game?")) send({ type: "restart" });
+  });
 
-  // ---- Keyboard ----
+  // Keyboard shortcuts
   window.addEventListener("keydown", (e) => {
     if (!state) return;
-    if (document.activeElement && ["INPUT","TEXTAREA"].includes(document.activeElement.tagName)) return;
+    if (document.activeElement &&
+        ["INPUT","TEXTAREA"].includes(document.activeElement.tagName)) return;
     if (e.code === "Space") { e.preventDefault(); send({ type: "advance" }); }
     else if (e.code === "ArrowLeft") { e.preventDefault(); send({ type: "correct" }); }
     else if (e.code === "ArrowRight") { e.preventDefault(); send({ type: "incorrect" }); }
-    else if (e.code === "Escape") { e.preventDefault(); if (confirm("Restart game?")) send({ type: "restart" }); }
   });
 
-  // ---- Render ----
   function render() {
-    renderSetup();
-    renderGame();
-  }
+    // Round label + message (message_bar is also used for transient errors)
+    $("round_label").textContent =
+      ["Jeopardy!","Double Jeopardy!","Final Jeopardy!"][state.round_index] || "—";
+    if (!$("message_bar").textContent.startsWith("⚠"))
+      $("message_bar").textContent = state.message || "";
 
-  function renderSetup() {
-    const isWelcome = state.state === "welcome";
-    $("welcome").classList.toggle("hidden", !isWelcome);
-    $("game").classList.toggle("hidden", isWelcome);
-    if (!isWelcome) return;
-
-    const ul = $("player_list");
-    ul.innerHTML = "";
-    const connected = state.players.filter(p => p.connected);
-    $("player_count").textContent = connected.length;
-    state.players.forEach(p => {
-      const li = document.createElement("li");
-      if (!p.connected) li.classList.add("dc");
-      li.innerHTML = `<span>${esc(p.name)}</span>
-        <button class="secondary" data-pid="${p.pid}" title="Remove">✕</button>`;
-      li.querySelector("button").addEventListener("click", () =>
-        send({ type: "remove_player", pid: p.pid }));
-      ul.appendChild(li);
-    });
-
-    const canStart = state.data && state.data.game_id && connected.length > 0;
-    $("start_btn").disabled = !canStart;
-  }
-
-  function renderGame() {
-    if (state.state === "welcome") return;
-
-    // Round label
-    const rl = ["Jeopardy!", "Double Jeopardy!", "Final Jeopardy!"][state.round_index] || "";
-    $("round_label").textContent = rl;
-
-    setMsg(state.message || "");
-    $("hint_bar").textContent = hintFor(state.state);
-
-    // Sound trigger (one-shot from server)
     if (state.sound) playSound(state.sound);
 
-    // Board
-    renderBoard();
+    const isWelcome = state.state === "welcome";
+    $("setup_panel").classList.toggle("hidden", !isWelcome);
 
-    // Overlays
-    const ov = {
-      clue_view: false, dd_view: false, final_view: false, end_view: false,
-    };
-    const ac = state.active_clue;
-    if (ac && (state.state === "clue" || state.state === "answering")) {
-      ov.clue_view = true;
-      $("clue_cat").textContent = ac.question.category || "";
-      $("clue_value").textContent = "$" + ac.question.value;
-      $("clue_text").textContent = ac.question.text || "";
-      const showAns = (state.state === "answering" && !ac.answering_pid);
-      $("clue_answer").textContent = showAns ? ac.question.answer : "";
-      $("clue_answer").classList.toggle("hidden", !showAns);
-      let meta = "";
-      if (state.state === "clue" && ac.accepting_buzzes) meta = "Buzzers open";
-      else if (state.state === "clue") meta = "Press SPACE to open buzzers";
-      else if (state.state === "answering" && ac.answering_pid)
-        meta = "← correct / → incorrect  ·  " + nameOf(ac.answering_pid);
-      else if (state.state === "answering") meta = "SPACE for next clue";
-      $("clue_meta").textContent = meta;
-    } else if (state.state === "dd_wager") {
-      ov.dd_view = true;
-      $("dd_cat").textContent = ac ? ac.question.category : "";
-      $("dd_player").textContent = nameOf(state.controller_pid);
-      $("dd_wait").textContent = "Cap $" + state.dd_wager_cap;
-    } else if (state.state === "clue" && ac && ac.question.dd) {
-      // Daily double clue reading: use the clue overlay but hide buzzer hint
-      ov.clue_view = true;
-      $("clue_cat").textContent = ac.question.category || "";
-      $("clue_value").textContent = "DAILY DOUBLE — $" + (state.players.find(p => p.pid === state.controller_pid)?.wager ?? ac.question.value);
-      $("clue_text").textContent = ac.question.text || "";
-      $("clue_answer").classList.add("hidden");
-      $("clue_meta").textContent = "← correct / → incorrect";
-    } else if (["final_category","final_clue","final_judge"].includes(state.state)) {
-      ov.final_view = true;
-      renderFinal();
-    } else if (state.state === "end") {
-      ov.end_view = true;
-      renderEnd();
-    }
-    $("clue_view").classList.toggle("hidden", !ov.clue_view);
-    $("dd_view").classList.toggle("hidden", !ov.dd_view);
-    $("final_view").classList.toggle("hidden", !ov.final_view);
-    $("end_view").classList.toggle("hidden", !ov.end_view);
+    const canStart = state.data && state.data.game_id && state.players.some(p => p.connected);
+    $("start_btn").disabled = !canStart;
 
-    renderScoreboard();
+    renderPlayers();
+
+    // Picker vs clue vs final vs end
+    const hasClue = state.active_clue &&
+      (state.state === "clue" || state.state === "answering" || state.state === "dd_wager");
+    $("clue_panel").classList.toggle("hidden", !hasClue);
+    $("picker_panel").classList.toggle("hidden",
+      !(state.state === "board" && state.board));
+    $("final_panel").classList.toggle("hidden",
+      !["final_category","final_clue","final_judge","end"].includes(state.state));
+
+    if (state.state === "board" && state.board) renderPicker();
+    if (hasClue) renderClue();
+    if (["final_category","final_clue","final_judge","end"].includes(state.state)) renderFinal();
   }
 
-  function renderBoard() {
-    const b = state.board;
-    const wrap = $("board");
-    wrap.innerHTML = "";
-    if (!b) return;
-    // 6 categories across row 1
-    b.categories.forEach(c => {
+  function renderPicker() {
+    $("picker_hint").textContent = state.controller_pid
+      ? nameOf(state.controller_pid) + " has control — tap a clue to open it."
+      : "Pick a clue to open it.";
+    const el = $("picker_board");
+    el.innerHTML = "";
+    state.board.categories.forEach(c => {
       const d = document.createElement("div");
-      d.className = "cell category";
+      d.className = "pcell cat";
       d.textContent = c || "";
-      wrap.appendChild(d);
+      el.appendChild(d);
     });
-    // 5 rows of 6 values
     for (let row = 0; row < 5; row++) {
       for (let col = 0; col < 6; col++) {
-        const q = b.questions.find(q => q.index[0] === col && q.index[1] === row);
+        const q = state.board.questions.find(q => q.index[0] === col && q.index[1] === row);
         const d = document.createElement("div");
         if (!q || q.complete) {
-          d.className = "cell complete";
+          d.className = "pcell done";
         } else {
-          d.className = "cell value";
+          d.className = "pcell val";
           d.textContent = "$" + q.value;
-          d.addEventListener("click", () => {
-            if (state.state === "board") send({ type: "pick_clue", col, row });
-          });
+          d.addEventListener("click", () => send({ type: "pick_clue", col, row }));
         }
-        wrap.appendChild(d);
+        el.appendChild(d);
       }
     }
   }
 
-  function renderScoreboard() {
-    const sb = $("scoreboard");
-    sb.innerHTML = "";
-    state.players.forEach(p => {
-      const card = document.createElement("div");
-      card.className = "score-card";
-      if (!p.connected) card.classList.add("dc");
-      if (p.pid === state.controller_pid) card.classList.add("controller");
-      if (state.active_clue && state.active_clue.answering_pid === p.pid)
-        card.classList.add("answering");
-      if (state.winner_pids && state.winner_pids.includes(p.pid))
-        card.classList.add("winner");
-      if (p.score < 0) card.classList.add("negative");
-      card.innerHTML = `
-        <div class="name">${esc(p.name)}</div>
-        <div class="score">$${p.score}</div>
-        <div class="row">
-          <button class="secondary" data-delta="-100">-100</button>
-          <button class="secondary" data-delta="100">+100</button>
-        </div>
-      `;
-      card.querySelectorAll("button[data-delta]").forEach(b => {
-        b.addEventListener("click", (e) => {
-          e.stopPropagation();
-          send({ type: "adjust_score", pid: p.pid, delta: parseInt(b.dataset.delta) });
-        });
-      });
-      sb.appendChild(card);
-    });
+  function renderClue() {
+    const ac = state.active_clue;
+    $("ap_cat").textContent = ac.question.category || "";
+    const wager = ac.question.dd
+      ? (state.players.find(p => p.pid === state.controller_pid)?.wager || 0)
+      : 0;
+    $("ap_value").textContent = ac.question.dd
+      ? "DAILY DOUBLE" + (wager ? ` — $${wager}` : "")
+      : "$" + ac.question.value;
+    $("ap_text").textContent = ac.question.text || "";
+    // ANSWER visible on the host screen only.
+    $("ap_answer").textContent = ac.question.answer || "(no recorded answer)";
+
+    // Timer bar
+    const pct = Math.max(0, Math.min(1, (ac.time_remaining || 0) / 10));
+    $("ap_timer_fill").style.width = (pct * 100) + "%";
+    $("ap_timer_fill").style.background = pct > 0.4 ? "var(--jp-gold)" : "#e24";
+
+    // Buzzed-in line
+    const bl = $("ap_buzzed");
+    if (ac.answering_pid) {
+      bl.classList.remove("hidden");
+      bl.textContent = "Buzz: " + nameOf(ac.answering_pid);
+    } else if (state.state === "answering") {
+      bl.classList.remove("hidden");
+      bl.textContent = "No one buzzed in time.";
+    } else {
+      bl.classList.add("hidden");
+    }
+
+    // Controls
+    const ctrl = $("ap_controls");
+    ctrl.innerHTML = "";
+    if (state.state === "dd_wager") {
+      addBtn(ctrl, "Waiting for wager on phone", "btn-restart", () => {}, true);
+    } else if (ac.question.dd && state.state === "clue") {
+      // Daily Double clue reading — no buzzing, host adjudicates directly
+      addBtn(ctrl, "✓ Correct  (←)", "btn-correct", () => send({ type: "correct" }));
+      addBtn(ctrl, "✗ Wrong  (→)", "btn-wrong", () => send({ type: "incorrect" }));
+    } else if (state.state === "clue") {
+      addBtn(ctrl, "Mark all stumped", "btn-advance", () => send({ type: "advance" }));
+    } else if (state.state === "answering" && ac.answering_pid) {
+      addBtn(ctrl, "✓ Correct  (←)", "btn-correct", () => send({ type: "correct" }));
+      addBtn(ctrl, "✗ Wrong  (→)", "btn-wrong", () => send({ type: "incorrect" }));
+    } else if (state.state === "answering") {
+      addBtn(ctrl, "Next clue  (Space)", "btn-advance", () => send({ type: "advance" }));
+    }
   }
 
   function renderFinal() {
-    $("final_cat").textContent = state.final ? state.final.category : "";
-    const body = $("final_body");
-    body.innerHTML = "";
+    const q = state.final && state.final.question;
+    const det = $("final_detail");
+    const ctrl = $("final_controls");
+    ctrl.innerHTML = "";
+    const label = $("final_phase_label");
 
     if (state.state === "final_category") {
-      const waiting = state.players
-        .filter(p => p.connected && p.wager <= 0)
-        .map(p => p.name);
-      body.innerHTML = `
-        <div class="clue-text">Players enter wagers on their phones…</div>
-        <div class="clue-meta">${waiting.length
-          ? "Waiting on: " + waiting.map(esc).join(", ")
-          : "All wagered — SPACE to reveal clue"}</div>`;
-      return;
-    }
-
-    if (state.state === "final_clue") {
-      const q = state.final && state.final.question;
-      body.innerHTML = `
-        <div class="clue-text">${esc(q ? q.text : "")}</div>
-        <div class="clue-meta">Players typing answers… SPACE to lock & judge</div>`;
-      return;
-    }
-
-    if (state.state === "final_judge") {
-      const q = state.final && state.final.question;
+      label.textContent = "Final Jeopardy — wagering";
+      const waiting = state.players.filter(p => p.connected && p.wager <= 0);
+      det.innerHTML = `
+        <div><strong>Category:</strong> ${esc(state.final.category)}</div>
+        <div><strong>Clue (hidden until reveal):</strong> ${esc(q.text)}</div>
+        <div><strong>Answer:</strong> ${esc(q.answer)}</div>
+        <div><strong>Status:</strong> ${waiting.length
+          ? "Waiting on wagers: " + waiting.map(p => esc(p.name)).join(", ")
+          : "All wagers in."}</div>`;
+      if (!waiting.length)
+        addBtn(ctrl, "Reveal clue  (Space)", "btn-advance", () => send({ type: "advance" }));
+    } else if (state.state === "final_clue") {
+      label.textContent = "Final Jeopardy — answering";
+      det.innerHTML = `
+        <div><strong>Clue:</strong> ${esc(q.text)}</div>
+        <div><strong>Answer:</strong> ${esc(q.answer)}</div>
+        <div>Players typing answers on their phones…</div>`;
+      addBtn(ctrl, "Lock & judge  (Space)", "btn-advance", () => send({ type: "advance" }));
+    } else if (state.state === "final_judge") {
+      label.textContent = "Final Jeopardy — judging";
       const cards = state.players.filter(p => p.connected).map(p => {
-        const judgee = state.final_judge_pid === p.pid;
-        const cls = ["card"];
-        if (judgee) cls.push("revealed");
+        const active = state.final_judge_pid === p.pid;
+        const cls = ["fcard"];
+        if (active) cls.push("active");
         if (p.final_judged === true) cls.push("correct");
         if (p.final_judged === false) cls.push("wrong");
-        return `
-          <div class="${cls.join(" ")}">
-            <div class="name">${esc(p.name)} ${judgee ? "👈" : ""}</div>
-            <div>Answer: ${judgee || p.final_judged !== null ? esc(p.final_answer || "—") : "•••"}</div>
-            <div>Wager: $${p.wager}</div>
-          </div>`;
+        const reveal = active || p.final_judged !== null;
+        return `<div class="${cls.join(" ")}">
+          <div class="n">${esc(p.name)} ${active ? "👈" : ""}</div>
+          <div>Answer: ${reveal ? esc(p.final_answer || "—") : "•••"}</div>
+          <div>Wager: $${p.wager}</div>
+          <div>Score: $${p.score}</div>
+        </div>`;
       }).join("");
-      body.innerHTML = `
-        <div class="clue-text">${esc(q ? q.text : "")}</div>
-        <div class="clue-meta">Correct answer: <strong>${esc(q ? q.answer : "")}</strong></div>
-        <div class="final-answers">${cards}</div>
-        <div class="clue-meta">← correct / → wrong  ·  SPACE next player</div>`;
+      det.innerHTML = `
+        <div><strong>Clue:</strong> ${esc(q.text)}</div>
+        <div><strong>Answer:</strong> ${esc(q.answer)}</div>
+        <div class="final-grid">${cards}</div>`;
+      addBtn(ctrl, "✓ Correct  (←)", "btn-correct", () => send({ type: "correct" }));
+      addBtn(ctrl, "✗ Wrong  (→)", "btn-wrong", () => send({ type: "incorrect" }));
+      addBtn(ctrl, "Next player  (Space)", "btn-advance", () => send({ type: "advance" }));
+    } else if (state.state === "end") {
+      label.textContent = "Game over";
+      const winners = state.players.filter(p => state.winner_pids.includes(p.pid))
+        .map(p => esc(p.name));
+      det.innerHTML = `<div><strong>Winner:</strong> ${winners.join(" & ") || "—"}</div>`;
+      addBtn(ctrl, "Reset game  (Space)", "btn-advance", () => send({ type: "advance" }));
+    }
+  }
+
+  function renderPlayers() {
+    $("player_count").textContent = state.players.filter(p => p.connected).length;
+    const container = $("player_cards");
+    container.innerHTML = "";
+    if (!state.players.length) {
+      container.innerHTML = '<p class="hint">No players yet. Share the main screen so they can scan the QR.</p>';
       return;
     }
+    state.players.forEach(p => {
+      const el = document.createElement("div");
+      el.className = "player-card";
+      if (p.pid === state.controller_pid) el.classList.add("controller");
+      if (!p.connected) el.classList.add("dc");
+      el.innerHTML = `
+        <div class="pname">
+          <span>${esc(p.name)}${p.pid === state.controller_pid ? " ★" : ""}</span>
+          <button class="kick" title="Remove">✕</button>
+        </div>
+        <div class="pscore${p.score < 0 ? " negative" : ""}">$${p.score}</div>
+        <div class="adjust">
+          <button data-d="-1000">-1000</button>
+          <button data-d="-100">-100</button>
+          <button data-d="100">+100</button>
+          <button data-d="1000">+1000</button>
+        </div>`;
+      el.querySelector(".kick").addEventListener("click", () => {
+        if (confirm("Remove " + p.name + "?")) send({ type: "remove_player", pid: p.pid });
+      });
+      el.querySelectorAll(".adjust button").forEach(b => {
+        b.addEventListener("click", () =>
+          send({ type: "adjust_score", pid: p.pid, delta: parseInt(b.dataset.d) }));
+      });
+      container.appendChild(el);
+    });
   }
 
-  function renderEnd() {
-    const winners = state.players.filter(p => state.winner_pids && state.winner_pids.includes(p.pid));
-    const list = state.players.slice().sort((a,b) => b.score - a.score)
-      .map(p => `<div class="score-card${state.winner_pids.includes(p.pid) ? " winner" : ""}">
-        <div class="name">${esc(p.name)}</div>
-        <div class="score">$${p.score}</div></div>`).join("");
-    $("end_body").innerHTML = `
-      <div class="clue-text">${winners.length > 1
-        ? "Tie: " + winners.map(w => esc(w.name)).join(" & ")
-        : "Winner: " + (winners[0] ? esc(winners[0].name) : "—")}</div>
-      <div class="final-answers">${list}</div>
-      <div class="clue-meta">SPACE to reset</div>`;
-  }
-
-  function hintFor(st) {
-    switch (st) {
-      case "board": return "Click a clue to open it";
-      case "clue": return state.active_clue && state.active_clue.question.dd
-        ? "← correct / → wrong (Daily Double, no buzzing)"
-        : (state.active_clue && state.active_clue.accepting_buzzes
-            ? "Waiting for buzz-in… SPACE to timeout"
-            : "SPACE to open buzzers");
-      case "answering": return "← correct / → wrong";
-      case "dd_wager": return "Waiting for wager on phone";
-      case "final_category": return "Waiting for wagers — SPACE when all in";
-      case "final_clue": return "Players answering — SPACE to lock in";
-      case "final_judge": return "← correct / → wrong, SPACE for next";
-      case "end": return "SPACE to reset";
-      case "round_intro": return "SPACE to continue";
-      default: return "";
-    }
+  function addBtn(container, label, cls, fn, disabled) {
+    const b = document.createElement("button");
+    b.className = cls;
+    b.textContent = label;
+    if (disabled) b.disabled = true;
+    b.addEventListener("click", fn);
+    container.appendChild(b);
   }
 
   function nameOf(pid) {
-    const p = state.players.find(p => p.pid === pid);
+    const p = state && state.players.find(p => p.pid === pid);
     return p ? p.name : "—";
   }
-
   function esc(s) {
     return String(s ?? "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
+      .replaceAll("&","&amp;").replaceAll("<","&lt;")
+      .replaceAll(">","&gt;").replaceAll('"',"&quot;");
   }
 
   connect();

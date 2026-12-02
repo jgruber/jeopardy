@@ -253,6 +253,9 @@ class Game:
             self.state = STATE_CLUE
             self.sound = None
             self.message = ""
+            # Automatically arm the buzzer timer the moment the clue is
+            # revealed — host no longer needs to press Space.
+            await self.open_buzzers()
 
     # ------------------------------------------------------------------
     # Daily Double wager
@@ -300,13 +303,18 @@ class Game:
             self._clue_timer_task.cancel()
         self._clue_timer_task = asyncio.create_task(self._clue_timer())
 
-    async def _clue_timer(self) -> None:
+    async def _clue_timer(self, initial_remaining: float = QUESTION_TIME) -> None:
         if self.active_clue is None:
             return
         try:
-            await asyncio.sleep(BUZZER_DELAY)
-            await self._broadcast()
-            remaining = QUESTION_TIME
+            # Only burn the pre-buzzer hold on the first arming; a resume
+            # (after a wrong buzz) reopens buzzers immediately.
+            if initial_remaining >= QUESTION_TIME - 1e-6:
+                await asyncio.sleep(BUZZER_DELAY)
+                await self._broadcast()
+            remaining = initial_remaining
+            if self.active_clue is not None:
+                self.active_clue.time_remaining = remaining
             while remaining > 0:
                 if self.active_clue is None or not self.active_clue.accepting_buzzes:
                     return
@@ -315,8 +323,10 @@ class Game:
                 remaining -= tick
                 if self.active_clue is not None:
                     self.active_clue.time_remaining = max(0.0, remaining)
+                await self._broadcast()
             # Stumped
             await self.stumped()
+            await self._broadcast()
         except asyncio.CancelledError:
             return
 
@@ -385,14 +395,16 @@ class Game:
             clue.locked_out.add(p.pid)
             clue.answering_pid = None
             self.message = f"{p.name}: incorrect (-${value})"
-            # Reopen buzzers to remaining players
+            # Reopen buzzers to remaining players with whatever time was left.
             self.state = STATE_CLUE
             clue.accepting_buzzes = True
             clue.buzzers_open_at = time.monotonic()
-            # Resume timer
+            # Resume with remaining time, not a fresh clock
             if self._clue_timer_task and not self._clue_timer_task.done():
                 self._clue_timer_task.cancel()
-            self._clue_timer_task = asyncio.create_task(self._clue_timer())
+            self._clue_timer_task = asyncio.create_task(
+                self._clue_timer(initial_remaining=clue.time_remaining)
+            )
 
     async def stumped(self) -> None:
         clue = self.active_clue
@@ -400,10 +412,26 @@ class Game:
             return
         clue.accepting_buzzes = False
         self.sound = "stumped"
-        self.message = "No one got it"
-        # Show the answer briefly: host advances with Space
+        self.message = "Time's up — no one got it"
+        # Show the answer briefly then auto-advance.
         self.state = STATE_ANSWERING
         clue.answering_pid = None
+        await self._broadcast()
+        # Hold the answer on screen for a few seconds so everyone sees it.
+        asyncio.create_task(self._auto_advance_after_stumped(clue.question))
+
+    async def _auto_advance_after_stumped(self, q: Question) -> None:
+        try:
+            await asyncio.sleep(4.0)
+            # Only dismiss if we're still looking at this stumped clue
+            if self.state == STATE_ANSWERING and self.active_clue is not None \
+                    and self.active_clue.question is q and self.active_clue.answering_pid is None:
+                self.active_clue.question.complete = True
+                self.active_clue = None
+                self._next_after_clue()
+                await self._broadcast()
+        except asyncio.CancelledError:
+            return
 
     def _next_after_clue(self) -> None:
         if self.round_complete():

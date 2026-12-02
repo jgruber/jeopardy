@@ -48,16 +48,21 @@
         render();
       }
     });
+    let openedOnce = false;
+    ws.addEventListener("open", () => { openedOnce = true; });
     ws.addEventListener("close", (ev) => {
-      if (ev.code === 4401 || ev.code === 4400) {
-        // Not a valid session; drop the stored one.
+      // Fresh join dialog whenever the server rejects the session, whether
+      // via our 4400/4401 codes or an HTTP 403 handshake failure (which the
+      // browser reports as a close without ever having opened).
+      const rejected = ev.code === 4401 || ev.code === 4400 || !openedOnce;
+      if (rejected) {
         sessionStorage.removeItem("jp_pid");
         sessionStorage.removeItem("jp_token");
         pid = null; token = null;
         $("play").classList.add("hidden");
         $("join").classList.remove("hidden");
         $("join_btn").disabled = false;
-        $("join_status").textContent = "Session expired, rejoin";
+        $("join_status").textContent = "Session expired — rejoin";
         return;
       }
       setStatus("Reconnecting…");
@@ -209,7 +214,7 @@
         return state.round_index === 2 ? "Final Jeopardy coming up…"
           : (state.round_index === 1 ? "Double Jeopardy!" : "Jeopardy!");
       case "board": return state.is_controller
-        ? "Pick a clue (on the host screen)" : "Waiting for a clue…";
+        ? "Your pick — host is choosing" : "Waiting for a clue…";
       case "dd_wager": return state.is_controller
         ? "Enter your Daily Double wager" : "Waiting on Daily Double wager…";
       case "clue":

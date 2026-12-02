@@ -1,0 +1,198 @@
+// Main-display controller: read-only view of the board and clue.
+// Shows the current clue text but NEVER the answer, and NEVER host controls.
+
+(function () {
+  const $ = (id) => document.getElementById(id);
+
+  let ws = null;
+  let state = null;
+
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws/board`);
+    ws.addEventListener("message", (ev) => {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === "state") {
+        state = msg.snapshot;
+        render();
+      }
+    });
+    ws.addEventListener("close", () => setTimeout(connect, 1000));
+  }
+
+  function render() {
+    const inWelcome = state.state === "welcome";
+    $("welcome").classList.toggle("hidden", !inWelcome);
+    $("game").classList.toggle("hidden", inWelcome);
+
+    if (inWelcome) {
+      const connected = state.players.filter(p => p.connected);
+      $("player_count").textContent = connected.length;
+      const ul = $("player_list");
+      ul.innerHTML = "";
+      state.players.forEach(p => {
+        const li = document.createElement("li");
+        if (!p.connected) li.classList.add("dc");
+        li.innerHTML = `<span>${esc(p.name)}</span>`;
+        ul.appendChild(li);
+      });
+      $("wait_hint").textContent = state.data
+        ? "Game loaded — waiting for the host to start."
+        : "Waiting for the host to load a game…";
+      return;
+    }
+
+    $("round_label").textContent = ["Jeopardy!","Double Jeopardy!","Final Jeopardy!"][state.round_index] || "";
+    $("message_bar").textContent = state.message || "";
+
+    if (state.sound) playSound(state.sound);
+
+    renderBoard();
+
+    const ov = { clue_view: false, dd_view: false, final_view: false, end_view: false };
+    const ac = state.active_clue;
+    if (ac && (state.state === "clue" || state.state === "answering")) {
+      ov.clue_view = true;
+      $("clue_cat").textContent = ac.question.category || "";
+      $("clue_value").textContent = ac.question.dd
+        ? "DAILY DOUBLE — $" + (currentDDWager() ?? ac.question.value)
+        : "$" + ac.question.value;
+      $("clue_text").textContent = ac.question.text || "";
+      // Timer
+      const pct = Math.max(0, Math.min(1, (ac.time_remaining || 0) / 10));
+      $("timer_fill").style.width = (pct * 100) + "%";
+      $("timer_fill").style.background = pct > 0.4 ? "var(--jp-gold)" : "#e24";
+    } else if (state.state === "dd_wager") {
+      ov.dd_view = true;
+      $("dd_cat").textContent = ac ? ac.question.category : "";
+      $("dd_player").textContent = nameOf(state.controller_pid);
+    } else if (["final_category","final_clue","final_judge"].includes(state.state)) {
+      ov.final_view = true;
+      renderFinal();
+    } else if (state.state === "end") {
+      ov.end_view = true;
+      renderEnd();
+    }
+    $("clue_view").classList.toggle("hidden", !ov.clue_view);
+    $("dd_view").classList.toggle("hidden", !ov.dd_view);
+    $("final_view").classList.toggle("hidden", !ov.final_view);
+    $("end_view").classList.toggle("hidden", !ov.end_view);
+
+    renderScoreboard();
+  }
+
+  function currentDDWager() {
+    if (!state || !state.active_clue || !state.active_clue.question.dd) return null;
+    const ctl = state.players.find(p => p.pid === state.controller_pid);
+    return ctl ? ctl.wager : null;
+  }
+
+  function renderBoard() {
+    const b = state.board;
+    const wrap = $("board");
+    wrap.innerHTML = "";
+    if (!b) return;
+    b.categories.forEach(c => {
+      const d = document.createElement("div");
+      d.className = "cell category";
+      d.textContent = c || "";
+      wrap.appendChild(d);
+    });
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 6; col++) {
+        const q = b.questions.find(q => q.index[0] === col && q.index[1] === row);
+        const d = document.createElement("div");
+        if (!q || q.complete) {
+          d.className = "cell complete";
+        } else {
+          d.className = "cell value";
+          d.textContent = "$" + q.value;
+        }
+        wrap.appendChild(d);
+      }
+    }
+  }
+
+  function renderScoreboard() {
+    const sb = $("scoreboard");
+    sb.innerHTML = "";
+    state.players.forEach(p => {
+      const card = document.createElement("div");
+      card.className = "score-card";
+      if (!p.connected) card.classList.add("dc");
+      if (p.pid === state.controller_pid) card.classList.add("controller");
+      if (state.active_clue && state.active_clue.answering_pid === p.pid)
+        card.classList.add("answering");
+      if (state.winner_pids && state.winner_pids.includes(p.pid))
+        card.classList.add("winner");
+      if (p.score < 0) card.classList.add("negative");
+      card.innerHTML = `
+        <div class="name">${esc(p.name)}</div>
+        <div class="score">$${p.score}</div>`;
+      sb.appendChild(card);
+    });
+  }
+
+  function renderFinal() {
+    $("final_cat").textContent = state.final ? state.final.category : "";
+    const body = $("final_body");
+    body.innerHTML = "";
+    if (state.state === "final_category") {
+      const waiting = state.players.filter(p => p.connected && p.wager <= 0).map(p => p.name);
+      body.innerHTML = `<div class="clue-text">Players are wagering…</div>
+        <div class="clue-meta">${waiting.length ? "Waiting: " + waiting.map(esc).join(", ") : "All wagers in!"}</div>`;
+      return;
+    }
+    if (state.state === "final_clue") {
+      const q = state.final && state.final.question;
+      body.innerHTML = `<div class="clue-text">${esc(q ? q.text : "")}</div>`;
+      return;
+    }
+    if (state.state === "final_judge") {
+      const q = state.final && state.final.question;
+      const cards = state.players.filter(p => p.connected).map(p => {
+        const judgee = state.final_judge_pid === p.pid;
+        const cls = ["card"];
+        if (judgee) cls.push("revealed");
+        if (p.final_judged === true) cls.push("correct");
+        if (p.final_judged === false) cls.push("wrong");
+        const reveal = judgee || p.final_judged !== null;
+        return `
+          <div class="${cls.join(" ")}">
+            <div class="name">${esc(p.name)}</div>
+            <div>${reveal ? esc(p.final_answer || "—") : "•••"}</div>
+            <div>$${p.wager}</div>
+          </div>`;
+      }).join("");
+      body.innerHTML = `
+        <div class="clue-text">${esc(q ? q.text : "")}</div>
+        <div class="final-answers">${cards}</div>`;
+      return;
+    }
+  }
+
+  function renderEnd() {
+    const winners = state.players.filter(p => state.winner_pids && state.winner_pids.includes(p.pid));
+    const list = state.players.slice().sort((a,b) => b.score - a.score)
+      .map(p => `<div class="score-card${state.winner_pids.includes(p.pid) ? " winner" : ""}">
+        <div class="name">${esc(p.name)}</div>
+        <div class="score">$${p.score}</div></div>`).join("");
+    $("end_body").innerHTML = `
+      <div class="clue-text">${winners.length > 1
+        ? "Tie: " + winners.map(w => esc(w.name)).join(" & ")
+        : "Winner: " + (winners[0] ? esc(winners[0].name) : "—")}</div>
+      <div class="final-answers">${list}</div>`;
+  }
+
+  function nameOf(pid) {
+    const p = state && state.players.find(p => p.pid === pid);
+    return p ? p.name : "—";
+  }
+  function esc(s) {
+    return String(s ?? "")
+      .replaceAll("&","&amp;").replaceAll("<","&lt;")
+      .replaceAll(">","&gt;").replaceAll('"',"&quot;");
+  }
+
+  connect();
+})();

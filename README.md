@@ -64,22 +64,39 @@ works as long as you hit the server from the LAN IP in the first place.
 Drop MP3s into `./static/sounds/` to replace the Web Audio fallbacks
 (mounted read-only into the container).
 
-Then on the host machine open `http://localhost:8000/` for the host view.
-The welcome screen shows a QR code pointing at your LAN IP; players scan it
-on their phones (same Wi-Fi), enter a name, and are in the lobby.
+## Three screens
+
+- **`http://<server>/`** — **Main screen** (TV / shared display). Shows the
+  board, the current clue text, player scores, and a join-QR before the
+  game starts. Read-only: never shows answers and has no controls.
+- **`http://<server>/host`** — **Host control screen** (keep this one
+  private; it shows answers). Load a game, pick clues, see the correct
+  answer, click ✓ Correct / ✗ Wrong, adjust scores, restart.
+- **`http://<server>/play`** — **Player screen** (phones). Join with a
+  name, then the big BUZZ button lights up when buzzers are open. Daily
+  Double and Final Jeopardy wagers and typed Final answers happen here too.
 
 ## Flow
 
-1. **Host**: paste a J-Archive game ID (e.g. `7000`) or a Google Sheet file
-   ID and click Load. Or click Random J-Archive.
-2. Players scan the QR and join.
+1. **Host** opens `/host`, pastes a J-Archive game ID (e.g. `7000`) or a
+   Google Sheet file ID, clicks Load. Or Random J-Archive.
+2. The **main screen** at `/` is open on the TV; players scan the QR,
+   enter a name on `/play`, and show up in the lobby.
 3. Host clicks **Start game**.
-4. Host clicks a value on the board to open a clue; press `Space` to open
-   buzzers. First buzz wins; host judges with `←` / `→`. Daily Doubles
-   skip buzzing and go straight to the controller.
-5. Final Jeopardy: category reveals, players wager on their phones, host
-   advances, players type answers against a 30s timer, then host reveals
-   each player in ascending score order.
+4. On the host screen, tap a dollar value on the picker to open the clue.
+   The clue text appears on the main screen; the host screen shows the
+   **question + the answer** so the host can judge. A 10-second timer
+   auto-starts.
+5. First player to buzz in gets the ✓/✗ call on the host. ✗ reopens
+   buzzers with the **remaining** time (not a fresh 10s). If the timer
+   expires with no one in, the answer flashes briefly on the host screen
+   and the game auto-advances to the next pick.
+6. Daily Doubles: controller wagers on their phone; host judges.
+7. Final Jeopardy: category reveals, all players wager on their phones,
+   host hits Reveal, players type answers against a 30s timer, then the
+   host reveals each player in ascending score order.
+
+Host keyboard shortcuts: `←` correct · `→` wrong · `Space` advance.
 
 ## File layout
 
