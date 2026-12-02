@@ -1,24 +1,27 @@
 services:
   jparty:
+    # Pre-built container published to GHCR (see .github / `cut a release`
+    # in README). Build locally with `docker compose build jparty` if you
+    # want an unpublished copy.
+    image: ghcr.io/jgruber/jparty:0.1.0
     build: .
-    image: jparty-web:latest
     container_name: jparty
     restart: unless-stopped
-    # Host networking lets phones on the LAN reach the server at the host's
-    # IP and the QR-code URL "just works". If you'd rather use bridged
-    # networking, comment network_mode out and uncomment the ports: block.
-    network_mode: host
-    # ports:
-    #   - "8000:8000"
+    # Bridged networking + a mapped port so this stack can run behind a
+    # reverse proxy (Traefik) on a different host. For same-LAN dev where
+    # phones need to reach the server directly by IP, use network_mode:
+    # host instead and drop the `ports:` block.
+    ports:
+      - "8130:8000"
     environment:
       JPARTY_HOST: "0.0.0.0"
       JPARTY_PORT: "8000"
       JPARTY_DATA_DIR: "/app/data"
-      # Password for the /admin dashboard. Change it in production.
-      # Defaults to "jeopardy" if unset (handy for first boot).
+      # Password for the /admin dashboard. Override this in Portainer's
+      # env editor for production. The default here is unsafe but keeps
+      # the stack usable on first boot.
       JPARTY_ADMIN_PASSWORD: "jeopardy"
     volumes:
-      # Drop real MP3s here to replace the Web Audio fallbacks.
-      - ./static/sounds:/app/static/sounds:ro
-      # Custom games built in the editor live here; survives container rebuilds.
-      - ./data:/app/data
+      # Custom games built in the editor + the MCP API key live here;
+      # survives container rebuilds. On compute3 this is /data/jparty.
+      - /data/jparty:/app/data
