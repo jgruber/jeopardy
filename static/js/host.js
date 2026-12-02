@@ -83,6 +83,7 @@
       $("message_bar").textContent = state.message || "";
 
     if (state.sound) playSound(state.sound);
+    if (state.state !== "final_clue") stopSound("final_thinking");
 
     const isWelcome = state.state === "welcome";
     $("setup_panel").classList.toggle("hidden", !isWelcome);

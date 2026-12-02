@@ -58,6 +58,9 @@
     $("message_bar").textContent = state.message || "";
 
     if (state.sound) playSound(state.sound);
+    // Stop the Final Jeopardy thinking music the moment we leave the
+    // 30-second answer window — otherwise it keeps playing under judging.
+    if (state.state !== "final_clue") stopSound("final_thinking");
 
     renderBoard();
 

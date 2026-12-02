@@ -478,7 +478,6 @@ class Game:
                     p.wager = 0
                     p.final_answer = ""
                     p.final_judged = None
-                self.sound = "final_theme"
                 self.message = "Final Jeopardy: enter your wagers"
             return
         if self.state == STATE_FINAL_CATEGORY:
@@ -489,6 +488,8 @@ class Game:
                 return
             self.state = STATE_FINAL_CLUE
             self.message = "Final Jeopardy clue!"
+            # Thinking music plays for the whole 30-second answer window.
+            self.sound = "final_thinking"
             if self._final_timer_task and not self._final_timer_task.done():
                 self._final_timer_task.cancel()
             self._final_timer_task = asyncio.create_task(self._final_timer())
