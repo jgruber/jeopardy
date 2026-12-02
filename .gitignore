@@ -15,3 +15,7 @@ build/
 # Local custom games (keep the directory, not the JSON files)
 data/games/*.json
 !data/games/.gitkeep
+
+# MCP API key — generated at first boot, bind-mounted at runtime; never
+# commit it.
+data/mcp_api_key

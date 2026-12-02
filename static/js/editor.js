@@ -55,6 +55,68 @@
     renderBoard("single");
     renderBoard("double");
     $("export_btn").disabled = !activeId;
+    $("delete_btn").disabled = !activeId;
+  }
+
+  // ----- Confirm modal -----
+  // Returns a promise resolving to true/false. Replaces window.confirm so the
+  // "Are you sure" prompt is styled and doesn't get blocked on mobile.
+  function confirmModal({ title, body, okLabel = "Delete", danger = true }) {
+    return new Promise(resolve => {
+      $("confirm_title").textContent = title || "Are you sure?";
+      $("confirm_body").textContent = body || "";
+      const ok = $("confirm_ok");
+      ok.textContent = okLabel;
+      ok.classList.toggle("danger", !!danger);
+      ok.classList.toggle("primary", !danger);
+      const modal = $("confirm_modal");
+      modal.classList.remove("hidden");
+      setTimeout(() => ok.focus(), 0);
+      const cleanup = (val) => {
+        modal.classList.add("hidden");
+        ok.removeEventListener("click", onOk);
+        $("confirm_cancel").removeEventListener("click", onCancel);
+        window.removeEventListener("keydown", onKey);
+        modal.removeEventListener("click", onBackdrop);
+        resolve(val);
+      };
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onKey = (e) => {
+        if (e.key === "Escape") cleanup(false);
+        else if (e.key === "Enter") cleanup(true);
+      };
+      const onBackdrop = (e) => { if (e.target === modal) cleanup(false); };
+      ok.addEventListener("click", onOk);
+      $("confirm_cancel").addEventListener("click", onCancel);
+      window.addEventListener("keydown", onKey);
+      modal.addEventListener("click", onBackdrop);
+    });
+  }
+
+  async function deleteById(id, { fromMainBar } = {}) {
+    const ok = await confirmModal({
+      title: `Delete “${id}”?`,
+      body: "This can't be undone. The game's JSON file on the server will be removed. Any host screen that already loaded it keeps the copy in memory, so a game in progress isn't interrupted.",
+      okLabel: "Delete game",
+    });
+    if (!ok) return;
+    try {
+      const r = await fetch(`/api/games/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail || "delete failed");
+      if (activeId === id || fromMainBar) {
+        game = emptyGame();
+        activeId = null;
+        markClean();
+        render();
+      }
+      await refreshList();
+      highlightActive();
+      status(`Deleted ${id}.`, "ok");
+    } catch (e) {
+      status("Error: " + e.message, "err");
+    }
   }
 
   function renderBoard(round) {
@@ -184,8 +246,12 @@
     $(k).addEventListener("input", () => { game.final[prop] = $(k).value; markDirty(); });
   });
 
-  // ----- Save / New -----
+  // ----- Save / New / Delete -----
   $("save_btn").addEventListener("click", save);
+  $("delete_btn").addEventListener("click", () => {
+    if (!activeId) return;
+    deleteById(activeId, { fromMainBar: true });
+  });
   $("new_btn").addEventListener("click", () => {
     if (dirty && !confirm("Discard unsaved changes?")) return;
     game = emptyGame();
@@ -307,25 +373,9 @@
         if (e.target.classList.contains("gdel")) return;
         loadGame(it.id);
       });
-      li.querySelector(".gdel").addEventListener("click", async (e) => {
+      li.querySelector(".gdel").addEventListener("click", (e) => {
         e.stopPropagation();
-        if (!confirm(`Delete ${it.id}? This can't be undone.`)) return;
-        try {
-          const r = await fetch(`/api/games/${encodeURIComponent(it.id)}`, { method: "DELETE" });
-          const j = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(j.detail || "delete failed");
-          if (activeId === it.id) {
-            game = emptyGame();
-            activeId = null;
-            markClean();
-            render();
-          }
-          await refreshList();
-          highlightActive();
-          status(`Deleted ${it.id}.`, "ok");
-        } catch (e) {
-          status("Error: " + e.message, "err");
-        }
+        deleteById(it.id);
       });
       ul.appendChild(li);
     });

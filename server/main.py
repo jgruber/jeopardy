@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import io
 import json
 import logging
@@ -46,6 +47,7 @@ from fastapi.templating import Jinja2Templates
 from . import games_store
 from .game import STATE_FINAL_JUDGE
 from .games_store import CustomGameError
+from .mcp_server import banner as mcp_banner, build_mcp_app, load_or_create_api_key
 from .retrieve import RetrievalException, get_game, get_random_game
 from .rooms import (
     DEFAULT_ROOM_CODE,
@@ -59,9 +61,29 @@ from .rooms import (
 log = logging.getLogger("jparty")
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-app = FastAPI(title="JParty-Web (multi-room)")
+# Resolve / provision the MCP API key once at import time so the banner
+# fires whether the server was started via `python run.py` or by an outside
+# ASGI runner. The key is written to a bind-mounted data dir so it survives
+# container rebuilds. Rotate by deleting the file and restarting.
+_MCP_API_KEY, _MCP_KEY_WAS_CREATED = load_or_create_api_key()
+print(mcp_banner(_MCP_API_KEY, _MCP_KEY_WAS_CREATED), flush=True)
+
+# Build the mounted MCP ASGI app once. The inner Starlette's lifespan
+# needs to run for the streamable-http session manager to start, so we
+# tie it into FastAPI's lifespan below.
+_mcp_gated_app, _mcp_inner_app = build_mcp_app(_MCP_API_KEY)
+
+
+@contextlib.asynccontextmanager
+async def _lifespan(app: FastAPI):
+    async with _mcp_inner_app.router.lifespan_context(_mcp_inner_app):
+        yield
+
+
+app = FastAPI(title="JParty-Web (multi-room)", lifespan=_lifespan)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
+app.mount("/mcp", _mcp_gated_app)
 
 registry = RoomRegistry()
 
@@ -232,6 +254,16 @@ async def player_page(request: Request):
 @app.get("/editor", response_class=HTMLResponse)
 async def editor_page(request: Request):
     return templates.TemplateResponse(request, "editor.html", {})
+
+
+@app.get("/api-docs", response_class=HTMLResponse)
+async def api_docs_page(request: Request):
+    """Human-readable docs for the custom-games REST + MCP surfaces."""
+    from .mcp_server import GAME_EXAMPLE, GAME_SCHEMA
+    return templates.TemplateResponse(request, "api_docs.html", {
+        "schema_json": json.dumps(GAME_SCHEMA, indent=2),
+        "example_json": json.dumps(GAME_EXAMPLE, indent=2),
+    })
 
 
 # ---------------------------------------------------------------------------

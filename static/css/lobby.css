@@ -161,6 +161,17 @@
   .btn.big { text-align: center; }
 }
 
+.footer-links {
+  text-align: center;
+  margin-top: 8px;
+}
+.footer-links a {
+  color: var(--jp-gold, #d4af37);
+  text-decoration: none;
+  font-weight: 600;
+}
+.footer-links a:hover { text-decoration: underline; }
+
 .create { display: grid; gap: 10px; }
 .create label { display: grid; gap: 4px; }
 .create label span { font-size: 0.8rem; color: #8d95c3; text-transform: uppercase; letter-spacing: 0.3px; }

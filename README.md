@@ -14,11 +14,22 @@ keyboard-driven) and the player page (phone buzzers) in a browser.
 * **Random J-Archive** picker from the homepage splash link.
 * **Built-in game editor** at `/editor` — point-and-click builder for
   your own 6×5 Jeopardy / Double Jeopardy boards plus Final Jeopardy;
-  Daily Doubles per clue; JSON import and export. Games are stored as
-  plain JSON files under `./data/games/` (mounted as a Docker volume so
-  they survive container rebuilds). Custom game IDs can mix letters,
-  digits, dashes and underscores — any ID that isn't a pure 1–6 digit
-  number (so it doesn't collide with J-Archive routing).
+  JSON import and export; "Draft" badge + save-in-progress flow for
+  partial games; styled "Are you sure?" delete confirmation. Games are
+  stored as plain JSON files under `./data/games/` (mounted as a Docker
+  volume so they survive container rebuilds). Custom game IDs can mix
+  letters, digits, dashes and underscores — anything that isn't a pure
+  1–6 digit number (reserved for J-Archive routing).
+* **MCP endpoint** at `/mcp/` for AI agents. Exposes
+  `explain_schema`, `list_games`, `get_game`, `save_game`, and
+  `delete_game` via the Model Context Protocol (Streamable HTTP
+  transport). Gated by an API key that's generated on first boot and
+  persisted at `./data/mcp_api_key`; the key is printed to stdout every
+  time the server starts. See `/api-docs` on the running server for the
+  full reference.
+* **Randomized Daily Doubles** — the engine re-rolls DD positions
+  at every game start (1 in Single, 2 in Double) on random cells with
+  real clue content.
 * **Daily Doubles** with wager entry on the controller's phone.
 * **Final Jeopardy** with wagering, typed answers, timer, and judging in
   ascending-score order.
@@ -95,6 +106,14 @@ query parameter and defaults to `STUDIOB` ("Studio B") with passphrase
   Jeopardy games (6×5 boards + Final), save them under an ID of your
   choice, and load them from the host page by that ID. Import/export as
   JSON. Games are server-wide and reusable from any room.
+- **`http://<server>/api-docs`** — **REST + MCP API docs**. The exact
+  JSON schema, endpoints, example `curl` commands, and the MCP
+  bearer-key flow. Open this when you want to automate or when an agent
+  needs to understand the game format.
+- **`http://<server>/mcp/`** (trailing slash required) — **MCP
+  endpoint** for AI agents. Needs `Authorization: Bearer <key>`;
+  the key is printed to stdout on every server start and persists in
+  `./data/mcp_api_key`. Rotate by deleting the file and restarting.
 
 The default room is always available; others are created on demand via
 the lobby and garbage-collected after 24 hours of no sockets.

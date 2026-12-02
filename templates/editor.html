@@ -21,6 +21,7 @@
     <button id="import_btn" class="btn ghost">Import</button>
     <input id="import_file" type="file" accept="application/json,.json" hidden />
     <button id="export_btn" class="btn ghost" disabled>Export</button>
+    <button id="delete_btn" class="btn danger" disabled>Delete</button>
     <button id="save_btn" class="btn primary">Save</button>
   </div>
 </header>
@@ -102,6 +103,18 @@
 
   </section>
 </main>
+
+<!-- Confirmation modal (styled replacement for browser confirm()) -->
+<div id="confirm_modal" class="confirm-modal hidden" aria-hidden="true">
+  <div class="confirm-card">
+    <h3 id="confirm_title">Are you sure?</h3>
+    <p id="confirm_body" class="muted"></p>
+    <div class="confirm-actions">
+      <button id="confirm_cancel" class="btn ghost">Cancel</button>
+      <button id="confirm_ok" class="btn danger">Delete</button>
+    </div>
+  </div>
+</div>
 
 <!-- Clue editor drawer -->
 <div id="clue_drawer" class="drawer hidden" aria-hidden="true">

@@ -62,6 +62,15 @@
 .btn:hover { background: #1a2258; }
 .btn.primary { background: var(--accent); color: #1a1500; border-color: var(--accent); }
 .btn.ghost { background: transparent; color: var(--muted); }
+.btn.danger {
+  background: transparent;
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.btn.danger:not(:disabled):hover {
+  background: var(--danger);
+  color: #1a0000;
+}
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .link-btn {
   background: var(--ink-3);
@@ -303,6 +312,39 @@ textarea { resize: vertical; }
 .drawer-panel header h3 { margin: 0; color: var(--accent); }
 @media (max-width: 500px) {
   .drawer-panel { width: 100%; border-left: none; }
+}
+
+/* ---------- Confirm modal ---------- */
+.confirm-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: rgba(10, 15, 38, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.confirm-modal.hidden { display: none; }
+.confirm-card {
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 24px;
+  width: 100%;
+  max-width: 440px;
+}
+.confirm-card h3 {
+  margin: 0 0 10px;
+  font-family: "Impact","Arial Black",sans-serif;
+  color: var(--danger);
+  letter-spacing: 1px;
+}
+.confirm-card p { margin: 0 0 18px; line-height: 1.5; }
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* ---------- Status bar ---------- */

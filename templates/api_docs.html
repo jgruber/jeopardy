@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JParty — API docs</title>
+<link rel="stylesheet" href="/static/css/common.css" />
+<link rel="stylesheet" href="/static/css/api_docs.css" />
+</head>
+<body class="docs">
+
+<header class="doc-top">
+  <div class="brand">JParty — API docs</div>
+  <nav>
+    <a href="/">Lobby</a>
+    <a href="/editor">Editor</a>
+    <a href="#rest">REST</a>
+    <a href="#mcp">MCP</a>
+    <a href="#schema">JSON schema</a>
+    <a href="#example">Example</a>
+  </nav>
+</header>
+
+<main class="doc-main">
+
+<section>
+  <h1>Custom games API</h1>
+  <p>
+    JParty lets you store your own Jeopardy games as JSON files on the server
+    and load them from the host page by ID. Two parallel surfaces manage
+    that store:
+  </p>
+  <ul>
+    <li><strong>REST</strong> — unauthenticated, meant for the in-browser
+        editor at <code><a href="/editor">/editor</a></code>. Available on
+        the local network without a token.</li>
+    <li><strong>MCP</strong> — for AI agents. Mounted at
+        <code>/mcp</code> using the Model Context Protocol
+        <em>Streamable HTTP</em> transport. Gated by a bearer API key
+        generated and persisted in the server's data directory.</li>
+  </ul>
+  <p>
+    Both surfaces back onto the same on-disk store
+    (<code>$JPARTY_DATA_DIR/games/&lt;id&gt;.json</code>). Every write goes
+    through the same validator, so a game created by an agent is
+    indistinguishable from one created in the editor.
+  </p>
+  <h2>Game ID rules</h2>
+  <ul>
+    <li>Allowed characters: <code>A-Z</code>, <code>a-z</code>, <code>0-9</code>,
+        <code>-</code>, <code>_</code>.</li>
+    <li>Length: 1–32 characters.</li>
+    <li><strong>MUST NOT</strong> be a pure 1–6 digit number — that pattern
+        is reserved for J-Archive routing on the host page's Load box.</li>
+  </ul>
+</section>
+
+<section id="rest">
+  <h2>REST endpoints</h2>
+  <p>
+    All responses are JSON. Errors come back with the FastAPI shape
+    <code>{"detail": "&lt;message&gt;"}</code> and a 4xx status.
+  </p>
+
+  <table class="api-table">
+    <thead><tr><th>Method</th><th>Path</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/api/games</code></td>
+          <td>List all games as summaries (id, name, author, date,
+              single_filled, double_filled, has_final).</td></tr>
+      <tr><td>GET</td><td><code>/api/games/{id}</code></td>
+          <td>Read the full JSON document for one game. 404 if missing.</td></tr>
+      <tr><td>PUT</td><td><code>/api/games/{id}</code></td>
+          <td>Create or overwrite a game. Body is the game document.
+              Server fills in <code>id</code>, <code>updated_at</code>, and
+              <code>created_at</code>, normalizes categories and clues.</td></tr>
+      <tr><td>DELETE</td><td><code>/api/games/{id}</code></td>
+          <td>Delete a game. 404 if missing.</td></tr>
+      <tr><td>GET</td><td><code>/api/games/{id}/export</code></td>
+          <td>Returns the game document as a downloadable
+              <code>&lt;id&gt;.json</code> file
+              (<code>Content-Disposition: attachment</code>).</td></tr>
+      <tr><td>POST</td><td><code>/api/games/import</code></td>
+          <td>Create/overwrite from an uploaded document. Body:
+              <code>{"doc": {…}, "id": "override?", "overwrite": bool}</code>.
+              409 if the game already exists and <code>overwrite</code> is false.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Example — save and reload a game with curl</h3>
+  <pre><code>curl -X PUT http://&lt;server&gt;:8000/api/games/MYGAME-01 \
+  -H "Content-Type: application/json" \
+  --data-binary @my-game.json
+
+curl http://&lt;server&gt;:8000/api/games/MYGAME-01
+
+curl -OJ http://&lt;server&gt;:8000/api/games/MYGAME-01/export</code></pre>
+</section>
+
+<section id="mcp">
+  <h2>MCP endpoint (for AI agents)</h2>
+  <p>
+    The MCP endpoint lets an agent inspect, design, and manage custom
+    games through tool calls. Transport is MCP Streamable HTTP; the
+    endpoint URL on this server is:
+  </p>
+  <pre><code>http://&lt;server&gt;:8000/mcp/</code></pre>
+  <p>
+    (<strong>Include the trailing slash</strong> — <code>/mcp</code>
+    without one gets a <code>307</code> redirect to <code>/mcp/</code>.)
+  </p>
+  <h3>Authentication</h3>
+  <p>Every request must carry a bearer token:</p>
+  <pre><code>Authorization: Bearer &lt;key&gt;</code></pre>
+  <p>
+    The key is generated on first server start and written to
+    <code>$JPARTY_DATA_DIR/mcp_api_key</code> (mode 0600). It is printed
+    to the server's stdout on every startup — a startup banner like:
+  </p>
+  <pre><code>========================================================================
+  JParty MCP API key (loaded from disk)
+  key:     Z4m...example...9Fc
+  file:    /app/data/mcp_api_key
+  rotate:  rm /app/data/mcp_api_key  &&  restart the service
+  usage:   add header 'Authorization: Bearer Z4m...example...9Fc' to /mcp requests
+========================================================================</code></pre>
+  <p>
+    <strong>To rotate</strong>: delete the key file and restart the
+    service. A new key is generated on the next boot and printed to the
+    console.
+  </p>
+
+  <h3>Tools exposed</h3>
+  <table class="api-table">
+    <thead><tr><th>Tool</th><th>Args</th><th>Returns</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>explain_schema</code></td>
+        <td>none</td>
+        <td>The JSON schema + a worked example + ID rules + grid conventions
+            + per-row dollar values. <strong>Call this first</strong> if
+            you don't already know the format.</td>
+      </tr>
+      <tr>
+        <td><code>list_games</code></td>
+        <td>none</td>
+        <td>List of summaries. Same shape as REST
+            <code>GET /api/games</code>.</td>
+      </tr>
+      <tr>
+        <td><code>get_game</code></td>
+        <td><code>{id: str}</code></td>
+        <td>Full document, or
+            <code>{ok: false, error: …}</code> if not found / id invalid.</td>
+      </tr>
+      <tr>
+        <td><code>save_game</code></td>
+        <td><code>{doc: &lt;game-document&gt;}</code></td>
+        <td><code>{ok: true, game: &lt;summary&gt;}</code> on success,
+            <code>{ok: false, error: "…"}</code> on validation failure.</td>
+      </tr>
+      <tr>
+        <td><code>delete_game</code></td>
+        <td><code>{id: str}</code></td>
+        <td><code>{ok: true, deleted: id}</code> or
+            <code>{ok: false, error: "…"}</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Example — Claude-compatible client</h3>
+  <pre><code>from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+import httpx2
+
+http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {API_KEY}"})
+async with streamable_http_client("http://host:8000/mcp/", http_client=http) as (r, w, _):
+    async with ClientSession(r, w) as session:
+        await session.initialize()
+        schema = await session.call_tool("explain_schema", {})
+        # build a game from `schema`, then:
+        await session.call_tool("save_game", {"doc": {...}})</code></pre>
+</section>
+
+<section id="schema">
+  <h2>Game JSON schema</h2>
+  <p>
+    This is the exact structure the server accepts and returns. Missing
+    fields are padded (categories → empty strings, clues → empty list,
+    final → empty strings) so partial drafts are allowed.
+  </p>
+  <pre><code>{{ schema_json }}</code></pre>
+  <h3>Notes</h3>
+  <ul>
+    <li><strong>Daily Doubles</strong> (<code>dd</code>) are re-rolled at
+        game-start by the engine (1 in Single, 2 in Double) on random
+        cells with actual clue content. The <code>dd</code> flag stored
+        on a clue is ignored at play time.</li>
+    <li>A clue with both <code>text</code> and <code>answer</code> empty
+        is a placeholder (unrevealed/unfilled cell); the host screen
+        shows it crossed out.</li>
+    <li>A game is playable once it has 30 real clues in each of
+        <code>single</code> and <code>double</code>, plus a non-empty
+        <code>final.text</code> and <code>final.answer</code>. Anything
+        less is a draft — saveable and listable, but the host's
+        custom-game picker disables it.</li>
+  </ul>
+</section>
+
+<section id="example">
+  <h2>Example document</h2>
+  <p>This is what <code>explain_schema</code> returns under <code>example</code>:</p>
+  <pre><code>{{ example_json }}</code></pre>
+</section>
+
+</main>
+</body>
+</html>

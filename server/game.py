@@ -182,37 +182,39 @@ class Game:
         for rnd in self.data.rounds[:2]:
             for q in rnd.questions:
                 q.complete = False
-        # Real Jeopardy places two Daily Doubles somewhere in Double
-        # Jeopardy; the specific cells change every taping. Re-roll them
-        # each time the game starts so a custom game or a replayed
-        # J-Archive round isn't predictable.
-        self._randomize_double_jeopardy_dds()
+        # Real Jeopardy places one Daily Double in Single Jeopardy and
+        # two in Double Jeopardy; the specific cells change every taping.
+        # Re-roll both rounds each time the game starts so a replayed
+        # J-Archive game or a custom game isn't predictable.
+        self._randomize_daily_doubles()
         self.round_index = 0
         self._pick_controller()
         self.state = STATE_BOARD
         self.sound = None
         self.message = "Round 1 — Jeopardy!"
 
-    def _randomize_double_jeopardy_dds(self) -> None:
-        """Place exactly two DDs on two random real-content cells of the
-        Double Jeopardy round, clearing any that were there before.
+    def _randomize_daily_doubles(self) -> None:
+        """Place 1 DD in Single Jeopardy and 2 DDs in Double Jeopardy, on
+        random real-content cells, clearing any that were there before.
 
         Skips placeholder cells (empty text + empty answer) so a partial
         game or a J-Archive game with unrevealed clues doesn't land a DD
         on a blank square.
         """
-        if not self.data or len(self.data.rounds) < 2:
+        if not self.data:
             return
-        dj = self.data.rounds[1]
-        for q in dj.questions:
-            q.dd = False
-        eligible = [q for q in dj.questions
-                    if (q.text or q.answer) and not q.complete]
-        if len(eligible) < 2:
-            # Not enough real clues to place two DDs; place however many fit.
-            eligible = eligible or list(dj.questions)
-        for q in random.sample(eligible, min(2, len(eligible))):
-            q.dd = True
+        for round_idx, count in ((0, 1), (1, 2)):
+            if round_idx >= len(self.data.rounds):
+                continue
+            board = self.data.rounds[round_idx]
+            for q in board.questions:
+                q.dd = False
+            eligible = [q for q in board.questions
+                        if (q.text or q.answer) and not q.complete]
+            if not eligible:
+                continue
+            for q in random.sample(eligible, min(count, len(eligible))):
+                q.dd = True
 
     def restart(self) -> None:
         self.state = STATE_WELCOME

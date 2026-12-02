@@ -1,0 +1,104 @@
+.docs {
+  background: #0a0f26;
+  color: #e8ecff;
+  font: 15px/1.55 "Inter","Helvetica Neue",Arial,sans-serif;
+  margin: 0;
+  min-height: 100vh;
+}
+.doc-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 32px;
+  border-bottom: 1px solid #2b3470;
+  gap: 16px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  background: #0a0f26;
+  z-index: 10;
+}
+.doc-top .brand {
+  font-family: "Impact","Arial Black",sans-serif;
+  color: var(--jp-gold, #d4af37);
+  font-size: 1.6rem;
+  letter-spacing: 1.5px;
+}
+.doc-top nav { display: flex; gap: 14px; }
+.doc-top nav a {
+  color: #c7cff5;
+  text-decoration: none;
+  font-size: 0.9rem;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.doc-top nav a:hover { background: #1a2258; }
+
+.doc-main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px 32px 80px;
+}
+.doc-main h1 {
+  font-family: "Impact","Arial Black",sans-serif;
+  color: var(--jp-gold, #d4af37);
+  font-size: 2.2rem;
+  letter-spacing: 2px;
+  margin: 24px 0 12px;
+}
+.doc-main h2 {
+  color: var(--jp-gold, #d4af37);
+  font-size: 1.4rem;
+  margin: 32px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #2b3470;
+}
+.doc-main h3 {
+  color: #e8ecff;
+  font-size: 1.1rem;
+  margin: 20px 0 8px;
+}
+.doc-main p, .doc-main li { line-height: 1.6; }
+.doc-main code {
+  background: #0d1230;
+  border: 1px solid #2b3470;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 0.9em;
+}
+.doc-main pre {
+  background: #0d1230;
+  border: 1px solid #2b3470;
+  border-radius: 8px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.doc-main pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.api-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 14px 0;
+  font-size: 0.9rem;
+}
+.api-table th, .api-table td {
+  border: 1px solid #2b3470;
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+.api-table th {
+  background: #131a44;
+  color: var(--jp-gold, #d4af37);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+.api-table tr:nth-child(even) { background: #0d1230; }
