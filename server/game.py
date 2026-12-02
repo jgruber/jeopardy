@@ -372,7 +372,7 @@ class Game:
             wager = p.wager
             if correct:
                 p.score += wager
-                self.sound = "applause"
+                self.sound = "rightanswer"
                 self.message = f"{p.name}: correct (+${wager})"
             else:
                 p.score -= wager
@@ -390,7 +390,7 @@ class Game:
         if correct:
             p.score += value
             self.controller_pid = p.pid
-            self.sound = "applause"
+            self.sound = "rightanswer"
             self.message = f"{p.name}: correct (+${value})"
             clue.question.complete = True
             self.active_clue = None

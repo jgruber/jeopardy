@@ -4,7 +4,8 @@ with ffmpeg at `-codec:a libmp3lame -q:a 4` to keep the repo small:
 
   theme.mp3       (= upstream intro.wav)  — welcome / lobby theme
   dd.mp3          Daily Double sting
-  applause.mp3    correct-answer applause
+  rightanswer.mp3 short "correct!" ding for each correctly answered clue
+  applause.mp3    long applause, saved for the end-of-game winner reveal
   stumped.mp3     nobody got it
   final.mp3       Final Jeopardy "think" music
   board_fill.mp3  (reserved; board-fill whoosh)
