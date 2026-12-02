@@ -71,9 +71,10 @@
   });
 
   function render() {
-    // Round label + message (message_bar is also used for transient errors)
-    $("round_label").textContent =
-      ["Jeopardy!","Double Jeopardy!","Final Jeopardy!"][state.round_index] || "—";
+    // Round chip + message (message_bar is also used for transient errors)
+    const chip = $("round_chip");
+    if (state.state === "welcome") chip.textContent = "Setup";
+    else chip.textContent = ["Jeopardy!","Double Jeopardy!","Final Jeopardy!"][state.round_index] || "—";
     if (!$("message_bar").textContent.startsWith("⚠"))
       $("message_bar").textContent = state.message || "";
 
@@ -81,6 +82,7 @@
 
     const isWelcome = state.state === "welcome";
     $("setup_panel").classList.toggle("hidden", !isWelcome);
+    $("restart_btn").hidden = isWelcome;
 
     const canStart = state.data && state.data.game_id && state.players.some(p => p.connected);
     $("start_btn").disabled = !canStart;
