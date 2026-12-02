@@ -107,6 +107,7 @@ class GameData:
     comments: str = ""
     game_id: str = ""
     source: str = ""
+    unrevealed: int = 0   # count of clues that didn't air on the original show
 
     def valid(self) -> bool:
         if len(self.rounds) != 3:
@@ -125,6 +126,7 @@ class GameData:
             "comments": self.comments,
             "game_id": self.game_id,
             "source": self.source,
+            "unrevealed": self.unrevealed,
             "single": self.rounds[0].to_dict() if len(self.rounds) > 0 else None,
             "double": self.rounds[1].to_dict() if len(self.rounds) > 1 else None,
             "final": self.rounds[2].to_dict() if len(self.rounds) > 2 else None,
@@ -226,11 +228,12 @@ def _parse_jarchive(url: str, game_id: str, source: str) -> GameData:
         raise RetrievalException("No rounds found on page")
 
     boards: list = []
+    unrevealed_total = 0
     for round_idx, round_div in enumerate(rounds_divs[:2]):
         cats = [c.text.strip() for c in round_div.select(".category .category_name")]
         if not cats:
             cats = [c.text.strip() for c in round_div.select(".category_name")]
-        questions: list = []
+        got: dict[tuple, Question] = {}
         for clue in round_div.select(".clue"):
             # clue_text's id encodes position: clue_J_<col>_<row>, clue_DJ_<col>_<row>
             clue_text_el = clue.select_one(".clue_text")
@@ -262,14 +265,30 @@ def _parse_jarchive(url: str, game_id: str, source: str) -> GameData:
                         answer = em.get_text(" ", strip=True)
                         break
             category = cats[col] if 0 <= col < len(cats) else ""
-            questions.append(Question(
-                index=(col, row),
-                text=text,
-                answer=answer,
-                category=category,
-                value=value,
-                dd=dd,
-            ))
+            got[(col, row)] = Question(
+                index=(col, row), text=text, answer=answer,
+                category=category, value=value, dd=dd,
+            )
+        # Fill in placeholders for any clues the broadcast never aired, marked
+        # complete so the board picker renders them as crossed-out (not
+        # pickable) instead of blank/clickable cells.
+        questions = []
+        for row in range(5):
+            for col in range(6):
+                if (col, row) in got:
+                    questions.append(got[(col, row)])
+                else:
+                    unrevealed_total += 1
+                    cat = cats[col] if col < len(cats) else ""
+                    questions.append(Question(
+                        index=(col, row),
+                        text="(This clue didn't air on the original broadcast.)",
+                        answer="(unrevealed)",
+                        category=cat,
+                        value=MONIES[round_idx][row],
+                        dd=False,
+                        complete=True,
+                    ))
         boards.append(Board(categories=cats, questions=questions, dj=(round_idx == 1)))
 
     while len(boards) < 2:
@@ -304,6 +323,7 @@ def _parse_jarchive(url: str, game_id: str, source: str) -> GameData:
         comments=comments,
         game_id=game_id,
         source=source,
+        unrevealed=unrevealed_total,
     )
 
 
@@ -355,10 +375,17 @@ def get_random_game() -> GameData:
             continue
         tried.add(gid)
         try:
-            return get_game(str(gid))
+            data = get_game(str(gid))
         except (RetrievalException, IncompleteException) as e:
             last_err = e
             continue
+        # Skip games where more than a handful of clues never aired.
+        if data.unrevealed > 4:
+            last_err = RetrievalException(
+                f"game {gid} has {data.unrevealed} unrevealed clues"
+            )
+            continue
+        return data
     raise RetrievalException(
         f"Random J-Archive pick failed after {len(tried)} tries: {last_err}"
     )

@@ -42,11 +42,15 @@
   function renderGameMeta(d) {
     const box = $("game_meta");
     box.classList.remove("hidden");
+    const unrev = d.unrevealed
+      ? `<div>⚠ ${d.unrevealed} clue${d.unrevealed === 1 ? "" : "s"} didn't air on the original show — crossed out on the board.</div>`
+      : "";
     box.innerHTML = `
       <div><strong>Date:</strong> ${esc(d.date) || "—"}</div>
       <div><strong>Source:</strong> ${esc(d.source)}</div>
       <div><strong>Game ID:</strong> ${esc(d.game_id)}</div>
-      ${d.comments ? `<div><em>${esc(d.comments)}</em></div>` : ""}`;
+      ${d.comments ? `<div><em>${esc(d.comments)}</em></div>` : ""}
+      ${unrev}`;
   }
 
   $("start_btn").addEventListener("click", async () => {
