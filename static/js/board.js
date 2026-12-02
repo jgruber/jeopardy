@@ -58,10 +58,11 @@
         ? "DAILY DOUBLE — $" + (currentDDWager() ?? ac.question.value)
         : "$" + ac.question.value;
       $("clue_text").textContent = ac.question.text || "";
-      // Timer
-      const pct = Math.max(0, Math.min(1, (ac.time_remaining || 0) / 10));
-      $("timer_fill").style.width = (pct * 100) + "%";
-      $("timer_fill").style.background = pct > 0.4 ? "var(--jp-gold)" : "#e24";
+      // Flash the clue when time is up with nobody in (stumped).
+      const timedOut = state.state === "answering" && !ac.answering_pid;
+      const card = $("clue_view").querySelector(".clue-card");
+      if (timedOut) card.classList.add("flash-expired");
+      else card.classList.remove("flash-expired");
     } else if (state.state === "dd_wager") {
       ov.dd_view = true;
       $("dd_cat").textContent = ac ? ac.question.category : "";

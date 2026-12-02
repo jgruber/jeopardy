@@ -14,14 +14,20 @@
   <h1 class="brand">JParty</h1>
   <div class="setup">
     <div class="setup-col center">
-      <h2>Join the game</h2>
-      <img id="qr" src="{{ qr_data_url }}" alt="QR" />
+      <h2>Players — scan to join</h2>
+      <img id="qr" src="{{ qr_data_url }}" alt="Players join QR" />
       <div class="join-url"><a href="{{ join_url }}" target="_blank">{{ join_url }}</a></div>
     </div>
     <div class="setup-col">
       <h2>Players (<span id="player_count">0</span>)</h2>
       <ul id="player_list" class="player-list"></ul>
       <p id="wait_hint" class="hint">Waiting for the host to start the game…</p>
+    </div>
+    <div class="setup-col center">
+      <h2>Host — scan to run the game</h2>
+      <img id="host_qr" src="{{ host_qr_data_url }}" alt="Host QR" class="qr-sm" />
+      <div class="join-url"><a href="{{ host_url }}" target="_blank">{{ host_url }}</a></div>
+      <p class="hint">Only the game host should scan this.</p>
     </div>
   </div>
 </section>
@@ -43,7 +49,6 @@
       <div class="clue-cat" id="clue_cat"></div>
       <div class="clue-value" id="clue_value"></div>
       <div class="clue-text" id="clue_text"></div>
-      <div class="timer-bar"><div id="timer_fill"></div></div>
     </div>
   </div>
 

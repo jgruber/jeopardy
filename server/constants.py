@@ -16,6 +16,9 @@ BUZZER_DELAY = 0.5
 # How long players have to buzz in once buzzers are open (seconds)
 QUESTION_TIME = 10.0
 
+# How long the remaining players have after a wrong answer (seconds)
+REBUZZ_TIME = 5.0
+
 # Final Jeopardy answer time (seconds)
 FINAL_TIME = 30.0
 

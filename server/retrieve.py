@@ -15,6 +15,7 @@ import csv
 import html
 import io
 import json
+import random
 import re
 from dataclasses import dataclass, field
 from typing import Optional
@@ -306,22 +307,61 @@ def _parse_jarchive(url: str, game_id: str, source: str) -> GameData:
     )
 
 
-def get_random_game() -> GameData:
-    """Pick a random-ish game id from the J-Archive homepage splash link."""
-    url = "http://www.j-archive.com/"
+# Conservative floor for J-Archive game IDs. The catalog starts at 1 but the
+# earliest Season 1 shows rarely have usable clue/answer HTML, so prefer a
+# later start when picking at random.
+_RANDOM_MIN_ID = 1500
+_RANDOM_MAX_FALLBACK = 9500   # updated opportunistically from the homepage
+_cached_max_id: Optional[int] = None
+
+
+def _discover_max_game_id() -> Optional[int]:
+    """Scrape the J-Archive homepage for the highest game_id link seen."""
+    global _cached_max_id
+    if _cached_max_id is not None:
+        return _cached_max_id
     try:
-        r = requests.get(url, timeout=HTTP_TIMEOUT,
+        r = requests.get("http://www.j-archive.com/", timeout=HTTP_TIMEOUT,
                          headers={"User-Agent": USER_AGENT})
-    except requests.RequestException as e:
-        raise RetrievalException(f"J-Archive homepage fetch failed: {e}")
+    except requests.RequestException:
+        return None
     if r.status_code != 200:
-        raise RetrievalException(f"J-Archive homepage HTTP {r.status_code}")
+        return None
     soup = BeautifulSoup(r.text, "html.parser")
+    best = 0
     for a in soup.select("a[href*='showgame.php?game_id=']"):
         m = re.search(r"game_id=(\d+)", a.get("href", ""))
         if m:
-            return get_game(m.group(1))
-    raise RetrievalException("Could not find a game link on J-Archive homepage")
+            best = max(best, int(m.group(1)))
+    if best:
+        _cached_max_id = best
+    return _cached_max_id
+
+
+def get_random_game() -> GameData:
+    """Pick an actually-random J-Archive game.
+
+    The original "random" link on the homepage always points at the most
+    recent game, so sample uniformly across the catalog instead. Retry on
+    missing or incomplete snapshots so a single skipped ID doesn't kill it.
+    """
+    max_id = _discover_max_game_id() or _RANDOM_MAX_FALLBACK
+    attempts = 10
+    tried = set()
+    last_err: Optional[Exception] = None
+    while len(tried) < attempts:
+        gid = random.randint(_RANDOM_MIN_ID, max_id)
+        if gid in tried:
+            continue
+        tried.add(gid)
+        try:
+            return get_game(str(gid))
+        except (RetrievalException, IncompleteException) as e:
+            last_err = e
+            continue
+    raise RetrievalException(
+        f"Random J-Archive pick failed after {len(tried)} tries: {last_err}"
+    )
 
 
 # ---------------------------------------------------------------------------

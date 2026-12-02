@@ -16,9 +16,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 24px;
-  max-width: 1400px;
+  max-width: 1600px;
   margin: 0 auto;
 }
+.qr-sm { width: 200px; }
 .setup-col {
   background: var(--jp-blue-dark);
   padding: 24px;
@@ -154,6 +155,16 @@
   margin-top: 20px;
   color: var(--jp-cream);
   font-size: 0.9rem;
+}
+
+/* Time-expired flash: brief red blink without bouncing layout */
+@keyframes clue-flash {
+  0%, 100% { background: transparent; }
+  25%, 75% { background: rgba(226, 34, 34, 0.55); }
+}
+.clue-card.flash-expired {
+  animation: clue-flash 0.5s ease-out 4;
+  border-radius: 20px;
 }
 
 .dd-splash {

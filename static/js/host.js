@@ -142,8 +142,9 @@
     // ANSWER visible on the host screen only.
     $("ap_answer").textContent = ac.question.answer || "(no recorded answer)";
 
-    // Timer bar
-    const pct = Math.max(0, Math.min(1, (ac.time_remaining || 0) / 10));
+    // Timer bar — percentage against the current window's total.
+    const denom = (ac.time_total || 10);
+    const pct = Math.max(0, Math.min(1, (ac.time_remaining || 0) / denom));
     $("ap_timer_fill").style.width = (pct * 100) + "%";
     $("ap_timer_fill").style.background = pct > 0.4 ? "var(--jp-gold)" : "#e24";
 

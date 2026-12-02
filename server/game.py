@@ -26,6 +26,7 @@ from .constants import (
     MAX_PLAYERS,
     MIN_PLAYERS,
     QUESTION_TIME,
+    REBUZZ_TIME,
 )
 from .retrieve import Board, FinalBoard, GameData, Question
 
@@ -84,6 +85,8 @@ class ActiveClue:
     buzzers_open_at: float = 0.0  # when the lockout clears
     time_remaining: float = QUESTION_TIME
 
+    time_total: float = QUESTION_TIME
+
     def to_dict(self) -> dict:
         return {
             "col": self.col,
@@ -100,6 +103,7 @@ class ActiveClue:
             "answering_pid": self.answering_pid,
             "locked_out": sorted(self.locked_out),
             "time_remaining": self.time_remaining,
+            "time_total": self.time_total,
         }
 
 
@@ -315,6 +319,7 @@ class Game:
             remaining = initial_remaining
             if self.active_clue is not None:
                 self.active_clue.time_remaining = remaining
+                self.active_clue.time_total = initial_remaining
             while remaining > 0:
                 if self.active_clue is None or not self.active_clue.accepting_buzzes:
                     return
@@ -395,15 +400,17 @@ class Game:
             clue.locked_out.add(p.pid)
             clue.answering_pid = None
             self.message = f"{p.name}: incorrect (-${value})"
-            # Reopen buzzers to remaining players with whatever time was left.
+            # Reopen buzzers for the other players on a fresh short window
+            # (REBUZZ_TIME), not whatever was left on the clock.
             self.state = STATE_CLUE
             clue.accepting_buzzes = True
             clue.buzzers_open_at = time.monotonic()
-            # Resume with remaining time, not a fresh clock
+            clue.time_total = REBUZZ_TIME
+            clue.time_remaining = REBUZZ_TIME
             if self._clue_timer_task and not self._clue_timer_task.done():
                 self._clue_timer_task.cancel()
             self._clue_timer_task = asyncio.create_task(
-                self._clue_timer(initial_remaining=clue.time_remaining)
+                self._clue_timer(initial_remaining=REBUZZ_TIME)
             )
 
     async def stumped(self) -> None:

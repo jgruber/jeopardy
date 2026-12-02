@@ -3,73 +3,91 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>JParty — Host Control</title>
+<title>JParty — Host</title>
 <link rel="stylesheet" href="/static/css/common.css" />
 <link rel="stylesheet" href="/static/css/host.css" />
 </head>
 <body class="host-ctrl">
 
 <header class="ctrl-top">
-  <div class="brand-sm">JParty Host</div>
-  <div id="round_label">—</div>
-  <div id="message_bar"></div>
-  <div class="top-actions">
-    <a id="board_link" href="/" target="_blank" class="secondary-link">Open main screen ↗</a>
-    <button id="restart_btn" class="btn-restart">Restart</button>
+  <div class="top-left">
+    <span class="brand-sm">JParty</span>
+    <span class="chip" id="round_chip">Setup</span>
+  </div>
+  <div class="top-msg" id="message_bar"></div>
+  <div class="top-right">
+    <a id="board_link" href="/" target="_blank" class="link-btn">Open main screen ↗</a>
+    <button id="restart_btn" class="btn ghost" hidden>Restart</button>
   </div>
 </header>
 
 <main class="ctrl-main">
 
-  <!-- Pre-game setup -->
-  <section id="setup_panel" class="panel">
-    <h2>Load a game</h2>
-    <div class="field">
-      <label for="game_id">Game ID or Google Sheet ID</label>
-      <input id="game_id" placeholder="e.g. 7000 or a Google Sheet file ID" />
-    </div>
-    <div class="row">
-      <button id="load_btn">Load</button>
-      <button id="random_btn" class="secondary">Random J-Archive</button>
-    </div>
-    <p id="load_status" class="hint">Numeric IDs &lt; 7 digits → J-Archive (with Wayback fallback). Longer IDs → Google Sheet.</p>
-    <div id="game_meta" class="game-meta hidden"></div>
-    <button id="start_btn" class="start" disabled>Start game</button>
-    <p class="hint">Needs at least one connected player and a loaded game.</p>
-  </section>
+  <!-- Left column: the current action -->
+  <div class="col col-main">
 
-  <!-- Active clue card -->
-  <section id="clue_panel" class="panel hidden">
-    <div class="panel-head">
-      <div><strong id="ap_cat">—</strong></div>
-      <div id="ap_value" class="value">—</div>
-    </div>
-    <div id="ap_text" class="clue-q"></div>
-    <div id="ap_answer" class="clue-a"></div>
-    <div id="ap_timer" class="ctrl-timer"><div id="ap_timer_fill"></div></div>
-    <div id="ap_buzzed" class="buzzed-line hidden"></div>
-    <div id="ap_controls" class="ctrl-row"></div>
-  </section>
+    <section id="setup_panel" class="card">
+      <h2 class="card-title">Load a game</h2>
+      <div class="field">
+        <label for="game_id">Game ID or Google Sheet ID</label>
+        <div class="input-row">
+          <input id="game_id" placeholder="7000, or a Google Sheet file ID" />
+          <button id="load_btn" class="btn primary">Load</button>
+        </div>
+        <p id="load_status" class="muted"></p>
+      </div>
+      <button id="random_btn" class="btn secondary wide">🎲 Random J-Archive game</button>
+      <p class="muted small">Numeric IDs &lt; 7 digits → J-Archive (with Wayback fallback). Longer IDs → Google Sheet.</p>
+      <div id="game_meta" class="meta hidden"></div>
+      <button id="start_btn" class="btn start" disabled>Start game</button>
+    </section>
 
-  <!-- Clue picker -->
-  <section id="picker_panel" class="panel hidden">
-    <h2>Pick a clue</h2>
-    <p class="hint" id="picker_hint"></p>
-    <div id="picker_board" class="picker-board"></div>
-  </section>
+    <section id="clue_panel" class="card hidden">
+      <div class="clue-head">
+        <div class="clue-cat" id="ap_cat">—</div>
+        <div class="clue-val" id="ap_value">—</div>
+      </div>
+      <div id="ap_text" class="clue-q"></div>
+      <div id="ap_answer" class="clue-a"></div>
+      <div class="timer-wrap">
+        <div id="ap_timer_fill" class="timer-fill"></div>
+      </div>
+      <div id="ap_buzzed" class="buzzed hidden"></div>
+      <div id="ap_controls" class="actions"></div>
+    </section>
 
-  <!-- Final Jeopardy host view -->
-  <section id="final_panel" class="panel hidden">
-    <h2 id="final_phase_label">Final Jeopardy</h2>
-    <div id="final_detail"></div>
-    <div id="final_controls" class="ctrl-row"></div>
-  </section>
+    <section id="picker_panel" class="card hidden">
+      <div class="card-title">
+        <span>Pick a clue</span>
+        <span class="muted small" id="picker_hint"></span>
+      </div>
+      <div id="picker_board" class="picker"></div>
+    </section>
 
-  <!-- Players / score adjust -->
-  <section id="players_panel" class="panel">
-    <h2>Players (<span id="player_count">0</span>)</h2>
-    <div id="player_cards" class="player-cards"></div>
-  </section>
+    <section id="final_panel" class="card hidden">
+      <h2 class="card-title" id="final_phase_label">Final Jeopardy</h2>
+      <div id="final_detail" class="final-detail"></div>
+      <div id="final_controls" class="actions"></div>
+    </section>
+
+  </div>
+
+  <!-- Right column: players -->
+  <aside class="col col-side">
+    <section class="card">
+      <h2 class="card-title">
+        <span>Players</span>
+        <span class="chip" id="player_count">0</span>
+      </h2>
+      <div id="player_cards" class="players"></div>
+    </section>
+    <section class="card kb-hints">
+      <h3 class="card-subtitle">Keyboard</h3>
+      <div class="kbrow"><kbd>←</kbd> Correct</div>
+      <div class="kbrow"><kbd>→</kbd> Wrong</div>
+      <div class="kbrow"><kbd>Space</kbd> Advance</div>
+    </section>
+  </aside>
 
 </main>
 

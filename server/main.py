@@ -178,9 +178,12 @@ async def board_page(request: Request):
     ip = _local_ip()
     port = request.url.port or 8000
     join_url = f"http://{ip}:{port}/play"
+    host_url = f"http://{ip}:{port}/host"
     return templates.TemplateResponse(request, "board.html", {
         "join_url": join_url,
         "qr_data_url": _qr_data_url(join_url),
+        "host_url": host_url,
+        "host_qr_data_url": _qr_data_url(host_url),
     })
 
 
