@@ -448,6 +448,16 @@ class Game:
             clue.answering_pid = None
             self.sound = "incorrect"
             self.message = f"{p.name}: incorrect (-${value})"
+            # Is there anyone left who could actually buzz in? Connected
+            # players not already locked out on this clue. If nobody is
+            # left (single-player game, or everyone else already missed),
+            # don't waste a rebuzz window — go straight to stumped so the
+            # answer is revealed and we auto-advance.
+            eligible = [pl for pl in self.connected_players()
+                        if pl.pid not in clue.locked_out]
+            if not eligible:
+                await self.stumped()
+                return
             # Reopen buzzers for the other players on a fresh short window
             # (REBUZZ_TIME), not whatever was left on the clock.
             self.state = STATE_CLUE
