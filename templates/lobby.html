@@ -76,8 +76,10 @@
 <div id="join_modal" class="modal hidden" aria-hidden="true">
   <div class="modal-card">
     <h3 id="join_title">Enter passphrase</h3>
-    <form id="join_form">
-      <input id="join_pass" type="password" autocomplete="current-password"
+    <form id="join_form" autocomplete="off">
+      <input id="join_pass" name="room-pass" type="password"
+             autocomplete="one-time-code"
+             data-lpignore="true" data-1p-ignore data-bwignore
              placeholder="Room passphrase" required />
       <div class="actions">
         <button type="button" id="join_cancel" class="ghost">Cancel</button>

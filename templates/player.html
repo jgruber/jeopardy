@@ -17,7 +17,10 @@
     <label for="name">Your name</label>
     <input id="name" maxlength="20" placeholder="Your name" />
     <label for="passphrase">Passphrase</label>
-    <input id="passphrase" type="password" autocomplete="current-password" placeholder="Room passphrase" />
+    <input id="passphrase" name="room-pass" type="password"
+           autocomplete="one-time-code"
+           data-lpignore="true" data-1p-ignore data-bwignore
+           placeholder="Room passphrase" />
     <button id="join_btn">Join</button>
     <p id="join_status" class="hint"></p>
   </div>

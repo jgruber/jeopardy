@@ -30,8 +30,11 @@
   <div class="pass-card">
     <h1>Host — {{ room_name }}</h1>
     <p class="muted">Enter the room's passphrase to control this game.</p>
-    <form id="pass_form">
-      <input id="pass_input" type="password" autocomplete="current-password" placeholder="Passphrase" required />
+    <form id="pass_form" autocomplete="off">
+      <input id="pass_input" name="room-pass" type="password"
+             autocomplete="one-time-code"
+             data-lpignore="true" data-1p-ignore data-bwignore
+             placeholder="Passphrase" required />
       <button class="btn primary" type="submit">Unlock</button>
       <p id="pass_status" class="muted small"></p>
     </form>
