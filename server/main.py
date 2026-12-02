@@ -221,20 +221,31 @@ async def room_home_page(request: Request):
     if registry.get(code) is None:
         return RedirectResponse("/", status_code=303)
     room = registry.require(code)
-    ip = _local_ip()
-    port = request.url.port or 8000
+    # Pick the base URL to put in QR codes + the typed URL under each
+    # QR. Priority: JPARTY_PUBLIC_URL (operator override) > the request's
+    # own scheme+host+port (uvicorn's proxy_headers=True forwards the
+    # X-Forwarded-* from Traefik, so this is 'https://jparty.grubernet.org'
+    # behind the proxy and 'http://<LAN-IP>:8000' on direct same-LAN
+    # access) > a last-ditch _local_ip() fallback in case request.url
+    # has no host.
+    base = (os.environ.get("JPARTY_PUBLIC_URL") or "").rstrip("/")
+    if not base:
+        host = request.url.hostname or _local_ip()
+        scheme = request.url.scheme or "http"
+        # Hide the default port for its scheme — nothing worse than
+        # QR-coding 'https://jparty.grubernet.org:443/play'.
+        port = request.url.port
+        default_port = (scheme == "https" and port == 443) or (scheme == "http" and port == 80)
+        base = f"{scheme}://{host}" if (port is None or default_port) else f"{scheme}://{host}:{port}"
     # If the caller already proved they know the passphrase (the lobby
     # passes it along after a successful check), bake it into every URL
-    # and QR code emitted on this page. That way a player who scans the
-    # QR lands on /play with the passphrase already applied, and the
-    # host who clicks the Host URL doesn't have to re-type anything on
-    # the pass-gate (which is what broke incognito testing before).
+    # and QR code emitted on this page so player/host open authenticated.
     from urllib.parse import quote
     pass_q = request.query_params.get("pass") or ""
     suffix = f"&pass={quote(pass_q, safe='')}" if pass_q else ""
-    play_url = f"http://{ip}:{port}/play?room={code}{suffix}"
-    board_url = f"http://{ip}:{port}/board?room={code}{suffix}"
-    host_url = f"http://{ip}:{port}/host?room={code}{suffix}"
+    play_url = f"{base}/play?room={code}{suffix}"
+    board_url = f"{base}/board?room={code}{suffix}"
+    host_url = f"{base}/host?room={code}{suffix}"
     return templates.TemplateResponse(request, "room_home.html", {
         "room_code": code,
         "room_name": room.name,
