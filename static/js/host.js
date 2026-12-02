@@ -170,18 +170,18 @@
     const ctrl = $("ap_controls");
     ctrl.innerHTML = "";
     if (state.state === "dd_wager") {
-      addBtn(ctrl, "Waiting for wager on phone", "btn-restart", () => {}, true);
+      addBtn(ctrl, "Waiting for wager on phone", "btn-waiting", () => {}, true);
     } else if (ac.question.dd && state.state === "clue") {
       // Daily Double clue reading — no buzzing, host adjudicates directly
-      addBtn(ctrl, "✓ Correct  (←)", "btn-correct", () => send({ type: "correct" }));
-      addBtn(ctrl, "✗ Wrong  (→)", "btn-wrong", () => send({ type: "incorrect" }));
+      addBtn(ctrl, "✓ Correct", "btn-correct", () => send({ type: "correct" }));
+      addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send({ type: "incorrect" }));
     } else if (state.state === "clue") {
       addBtn(ctrl, "Mark all stumped", "btn-advance", () => send({ type: "advance" }));
     } else if (state.state === "answering" && ac.answering_pid) {
-      addBtn(ctrl, "✓ Correct  (←)", "btn-correct", () => send({ type: "correct" }));
-      addBtn(ctrl, "✗ Wrong  (→)", "btn-wrong", () => send({ type: "incorrect" }));
+      addBtn(ctrl, "✓ Correct", "btn-correct", () => send({ type: "correct" }));
+      addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send({ type: "incorrect" }));
     } else if (state.state === "answering") {
-      addBtn(ctrl, "Next clue  (Space)", "btn-advance", () => send({ type: "advance" }));
+      addBtn(ctrl, "Next clue", "btn-advance", () => send({ type: "advance" }));
     }
   }
 
@@ -203,14 +203,14 @@
           ? "Waiting on wagers: " + waiting.map(p => esc(p.name)).join(", ")
           : "All wagers in."}</div>`;
       if (!waiting.length)
-        addBtn(ctrl, "Reveal clue  (Space)", "btn-advance", () => send({ type: "advance" }));
+        addBtn(ctrl, "Reveal clue", "btn-advance", () => send({ type: "advance" }));
     } else if (state.state === "final_clue") {
       label.textContent = "Final Jeopardy — answering";
       det.innerHTML = `
         <div><strong>Clue:</strong> ${esc(q.text)}</div>
         <div><strong>Answer:</strong> ${esc(q.answer)}</div>
         <div>Players typing answers on their phones…</div>`;
-      addBtn(ctrl, "Lock & judge  (Space)", "btn-advance", () => send({ type: "advance" }));
+      addBtn(ctrl, "Lock & judge", "btn-advance", () => send({ type: "advance" }));
     } else if (state.state === "final_judge") {
       label.textContent = "Final Jeopardy — judging";
       const cards = state.players.filter(p => p.connected).map(p => {
@@ -231,15 +231,15 @@
         <div><strong>Clue:</strong> ${esc(q.text)}</div>
         <div><strong>Answer:</strong> ${esc(q.answer)}</div>
         <div class="final-grid">${cards}</div>`;
-      addBtn(ctrl, "✓ Correct  (←)", "btn-correct", () => send({ type: "correct" }));
-      addBtn(ctrl, "✗ Wrong  (→)", "btn-wrong", () => send({ type: "incorrect" }));
-      addBtn(ctrl, "Next player  (Space)", "btn-advance", () => send({ type: "advance" }));
+      addBtn(ctrl, "✓ Correct", "btn-correct", () => send({ type: "correct" }));
+      addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send({ type: "incorrect" }));
+      addBtn(ctrl, "Next player", "btn-advance", () => send({ type: "advance" }));
     } else if (state.state === "end") {
       label.textContent = "Game over";
       const winners = state.players.filter(p => state.winner_pids.includes(p.pid))
         .map(p => esc(p.name));
       det.innerHTML = `<div><strong>Winner:</strong> ${winners.join(" & ") || "—"}</div>`;
-      addBtn(ctrl, "Reset game  (Space)", "btn-advance", () => send({ type: "advance" }));
+      addBtn(ctrl, "Reset game", "btn-advance", () => send({ type: "advance" }));
     }
   }
 
