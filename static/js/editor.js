@@ -60,19 +60,31 @@
   function renderBoard(round) {
     const container = document.querySelector(`.board[data-round="${round}"]`);
     container.innerHTML = "";
-    // Category header row
+    // Category header row — the <input> fills the whole cell and a click
+    // anywhere in the header wrapper focuses the input (so users don't have
+    // to hunt for the text cursor).
     for (let col = 0; col < 6; col++) {
       const h = document.createElement("div");
       h.className = "head";
+      h.title = "Click to edit the category name";
       const inp = document.createElement("input");
       inp.maxLength = 64;
       inp.value = game[round].categories[col] || "";
-      inp.placeholder = "Category " + (col + 1);
+      inp.placeholder = "Click to name…";
+      inp.setAttribute("aria-label", `Category ${col + 1} name`);
       inp.addEventListener("input", () => {
         game[round].categories[col] = inp.value;
         markDirty();
       });
+      // Also bubble the clue previews' shown category text when a cell is
+      // rendered — but the clue cells pick cat names on render, so just
+      // re-render the board after typing. Debounce lightly via blur so the
+      // whole-board repaint doesn't fight the user's typing.
+      inp.addEventListener("blur", () => renderBoard(round));
       h.appendChild(inp);
+      h.addEventListener("click", (e) => {
+        if (e.target !== inp) inp.focus();
+      });
       container.appendChild(h);
     }
     // Clue rows: row 0 is $200, row 4 is $1000 (single)
@@ -281,8 +293,10 @@
     items.forEach(it => {
       const li = document.createElement("li");
       li.dataset.id = it.id;
+      const complete = it.single_filled === 30 && it.double_filled === 30 && it.has_final;
+      const badge = complete ? "" : ' <span class="draft-badge">Draft</span>';
       li.innerHTML = `
-        <div class="gname">${esc(it.name || it.id)}</div>
+        <div class="gname">${esc(it.name || it.id)}${badge}</div>
         <div class="gid">${esc(it.id)}</div>
         <div class="gmeta">
           ${it.single_filled}/30 single · ${it.double_filled}/30 double ·

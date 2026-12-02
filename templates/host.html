@@ -44,20 +44,36 @@
 
     <section id="setup_panel" class="card">
       <h2 class="card-title">Load a game</h2>
+
+      <!-- Option 1: J-Archive by ID -->
       <div class="field">
-        <label for="game_id">Game ID</label>
+        <label for="game_id">J-Archive numeric ID</label>
         <div class="input-row">
-          <input id="game_id" placeholder="7000 (J-Archive) or your custom game ID" />
+          <input id="game_id" placeholder="e.g. 7000" inputmode="numeric" />
           <button id="load_btn" class="btn primary">Load</button>
         </div>
-        <p id="load_status" class="muted"></p>
       </div>
+
+      <!-- Option 2: random J-Archive -->
       <button id="random_btn" class="btn secondary wide">🎲 Random J-Archive game</button>
-      <p class="muted small">
-        Numeric IDs with 1–6 digits → J-Archive (with Wayback fallback).
-        Anything else → custom game from the on-disk store
-        (<a href="/editor" target="_blank" style="color:var(--accent)">open editor</a>).
-      </p>
+
+      <!-- Option 3: pick a saved custom game -->
+      <div class="field custom-games-field">
+        <label for="custom_game_select">Or pick a saved custom game</label>
+        <div class="input-row">
+          <select id="custom_game_select">
+            <option value="">— choose —</option>
+          </select>
+          <button id="load_custom_btn" class="btn primary" disabled>Load</button>
+        </div>
+        <p class="muted small">
+          Build your own at
+          <a href="/editor" target="_blank" style="color:var(--accent)">the editor</a>.
+          Partial drafts work for setup — but you need all 30+30+Final to play.
+        </p>
+      </div>
+
+      <p id="load_status" class="muted"></p>
       <div id="game_meta" class="meta hidden"></div>
       <button id="start_btn" class="btn start" disabled>Start game</button>
     </section>

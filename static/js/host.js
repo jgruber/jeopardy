@@ -48,6 +48,43 @@
   // Game loading
   $("load_btn").addEventListener("click", async () => loadGame({ game_id: $("game_id").value }));
   $("random_btn").addEventListener("click", async () => loadGame({ random: true }));
+  $("load_custom_btn").addEventListener("click", async () => {
+    const id = $("custom_game_select").value;
+    if (!id) return;
+    loadGame({ game_id: id });
+  });
+  $("custom_game_select").addEventListener("change", () => {
+    $("load_custom_btn").disabled = !$("custom_game_select").value;
+  });
+
+  async function refreshCustomGames() {
+    try {
+      const r = await fetch("/api/games");
+      if (!r.ok) return;
+      const j = await r.json();
+      const sel = $("custom_game_select");
+      const current = sel.value;
+      sel.innerHTML = '<option value="">— choose —</option>';
+      (j.games || []).sort((a,b) => (a.name || a.id).localeCompare(b.name || b.id))
+        .forEach(g => {
+          const complete = g.single_filled === 30 && g.double_filled === 30 && g.has_final;
+          const opt = document.createElement("option");
+          opt.value = g.id;
+          const name = g.name || g.id;
+          const suffix = complete
+            ? ""
+            : ` — draft (${g.single_filled}/30 · ${g.double_filled}/30${g.has_final ? " · Final" : ""})`;
+          opt.textContent = `${name} [${g.id}]${suffix}`;
+          if (!complete) opt.disabled = true;
+          sel.appendChild(opt);
+        });
+      if (current && [...sel.options].some(o => o.value === current)) {
+        sel.value = current;
+      }
+      $("load_custom_btn").disabled = !sel.value;
+    } catch { /* non-fatal */ }
+  }
+  refreshCustomGames();
   async function loadGame(payload) {
     $("load_status").textContent = "Loading…";
     try {
