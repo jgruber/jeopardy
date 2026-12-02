@@ -4,6 +4,9 @@
 (function () {
   const $ = (id) => document.getElementById(id);
 
+  // Room is pulled from the page body data attribute (server-provided).
+  const ROOM = (document.body.dataset.room || "").toUpperCase();
+
   let ws = null;
   let state = null;
 
@@ -21,7 +24,7 @@
 
   function connect() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws/board`);
+    ws = new WebSocket(`${proto}://${location.host}/ws/board?room=${encodeURIComponent(ROOM)}`);
     ws.addEventListener("message", (ev) => {
       let msg; try { msg = JSON.parse(ev.data); } catch { return; }
       if (msg.type === "state") {

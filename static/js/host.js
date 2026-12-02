@@ -6,20 +6,44 @@
 (function () {
   const $ = (id) => document.getElementById(id);
 
+  const ROOM = (document.body.dataset.room || "").toUpperCase();
+  const PASS_KEY = `jp_pass__${ROOM}`;
+  let PASSPHRASE = sessionStorage.getItem(PASS_KEY) || "";
+
   let ws = null;
   let state = null;
 
   function connect() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws/host`);
+    ws = new WebSocket(
+      `${proto}://${location.host}/ws/host` +
+      `?room=${encodeURIComponent(ROOM)}&passphrase=${encodeURIComponent(PASSPHRASE)}`
+    );
     ws.addEventListener("message", (ev) => {
       let msg; try { msg = JSON.parse(ev.data); } catch { return; }
       if (msg.type === "state") { state = msg.snapshot; render(); }
       else if (msg.type === "error") { $("message_bar").textContent = "⚠ " + msg.message; }
     });
-    ws.addEventListener("close", () => setTimeout(connect, 1000));
+    ws.addEventListener("close", (ev) => {
+      if (ev.code === 4403) {
+        // Wrong passphrase — re-gate
+        sessionStorage.removeItem(PASS_KEY);
+        PASSPHRASE = "";
+        $("pass_gate").classList.remove("gone");
+        $("pass_status").textContent = "Wrong passphrase.";
+        return;
+      }
+      if (ev.code === 4404) {
+        $("pass_status").textContent = "Room no longer exists.";
+        return;
+      }
+      setTimeout(connect, 1000);
+    });
   }
   function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+  function withAuth(body) {
+    return Object.assign({ room: ROOM, passphrase: PASSPHRASE }, body || {});
+  }
 
   // Game loading
   $("load_btn").addEventListener("click", async () => loadGame({ game_id: $("game_id").value }));
@@ -29,7 +53,7 @@
     try {
       const r = await fetch("/api/load_game", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(withAuth(payload)),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "load failed");
@@ -54,7 +78,10 @@
   }
 
   $("start_btn").addEventListener("click", async () => {
-    const r = await fetch("/api/start", { method: "POST" });
+    const r = await fetch("/api/start", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(withAuth()),
+    });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
       $("message_bar").textContent = "Can't start: " + (j.detail || "unknown");
@@ -299,5 +326,20 @@
       .replaceAll(">","&gt;").replaceAll('"',"&quot;");
   }
 
-  connect();
+  // Passphrase gate — unlock then connect.
+  function unlockAndConnect() {
+    $("pass_gate").classList.add("gone");
+    connect();
+  }
+  $("pass_form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    PASSPHRASE = $("pass_input").value;
+    if (!PASSPHRASE) { $("pass_status").textContent = "Passphrase required."; return; }
+    sessionStorage.setItem(PASS_KEY, PASSPHRASE);
+    unlockAndConnect();
+  });
+  if (PASSPHRASE) {
+    // Try the stored one first; if wrong, the WS close handler re-shows the gate.
+    unlockAndConnect();
+  }
 })();

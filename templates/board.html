@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/css/common.css" />
 <link rel="stylesheet" href="/static/css/board.css" />
 </head>
-<body class="board-view">
+<body class="board-view" data-room="{{ room_code }}" data-room-name="{{ room_name }}">
 
 <!-- One-time gesture to unlock audio. Browsers block audio.play() and the
      Web Audio AudioContext until the user interacts with the page; the
@@ -19,7 +19,7 @@
 
 <!-- Pre-game welcome -->
 <section id="welcome" class="screen">
-  <h1 class="brand">JParty</h1>
+  <h1 class="brand">JParty — {{ room_name }}</h1>
   <div class="setup">
     <div class="setup-col center">
       <h2>Players — scan to join</h2>

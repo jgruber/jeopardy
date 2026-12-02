@@ -66,17 +66,28 @@ works as long as you hit the server from the LAN IP in the first place.
 Replace the `.mp3` files in `./static/sounds/` to use your own clips
 (mounted read-only into the container).
 
-## Three screens
+## Three screens, many rooms
 
-- **`http://<server>/`** — **Main screen** (TV / shared display). Shows the
-  board, the current clue text, player scores, and a join-QR before the
-  game starts. Read-only: never shows answers and has no controls.
-- **`http://<server>/host`** — **Host control screen** (keep this one
-  private; it shows answers). Load a game, pick clues, see the correct
-  answer, click ✓ Correct / ✗ Wrong, adjust scores, restart.
-- **`http://<server>/play`** — **Player screen** (phones). Join with a
-  name, then the big BUZZ button lights up when buzzers are open. Daily
-  Double and Final Jeopardy wagers and typed Final answers happen here too.
+One server hosts many concurrent games. Every page takes a `?room=CODE`
+query parameter and defaults to `STUDIOB` ("Studio B") with passphrase
+`jeopardy` when no code is given.
+
+- **`http://<server>/?room=CODE`** — **Main screen** (TV / shared display).
+  Shows the board, the current clue text, player scores, and the join-QR
+  pre-game. Read-only: never shows answers, has no controls, and no
+  passphrase needed to open.
+- **`http://<server>/host?room=CODE`** — **Host control** (requires the
+  room passphrase). Load a game, pick clues, see Q+A side-by-side, judge
+  Correct / Wrong, ±100/±1000 score adjust, restart.
+- **`http://<server>/play?room=CODE`** — **Player** (phones; requires
+  the room passphrase on join). Buzzer, Daily Double / Final wagers,
+  typed Final answers.
+- **`http://<server>/rooms`** — **Lobby**. Lists live rooms with
+  status, lets anyone create a new room (code + display name +
+  passphrase).
+
+The default room is always available; others are created on demand via
+the lobby and garbage-collected after 24 hours of no sockets.
 
 ## Flow
 

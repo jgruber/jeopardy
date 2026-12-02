@@ -3,8 +3,13 @@
 (function () {
   const $ = (id) => document.getElementById(id);
 
-  let pid = sessionStorage.getItem("jp_pid");
-  let token = sessionStorage.getItem("jp_token");
+  const ROOM = (document.body.dataset.room || "").toUpperCase();
+  const PID_KEY = `jp_pid__${ROOM}`;
+  const TOK_KEY = `jp_token__${ROOM}`;
+  const NAME_KEY = `jp_name__${ROOM}`;
+
+  let pid = sessionStorage.getItem(PID_KEY);
+  let token = sessionStorage.getItem(TOK_KEY);
   let ws = null;
   let state = null;
   let finalAnswerSubmitted = false;
@@ -12,21 +17,23 @@
 
   $("join_btn").addEventListener("click", async () => {
     const name = $("name").value.trim();
+    const passphrase = $("passphrase").value;
     if (!name) { $("join_status").textContent = "Enter a name first"; return; }
+    if (!passphrase) { $("join_status").textContent = "Enter the room passphrase"; return; }
     $("join_btn").disabled = true;
     $("join_status").textContent = "Joining…";
     try {
       const r = await fetch("/api/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ room: ROOM, name, passphrase }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "join failed");
       pid = j.pid; token = j.token;
-      sessionStorage.setItem("jp_pid", pid);
-      sessionStorage.setItem("jp_token", token);
-      sessionStorage.setItem("jp_name", j.name);
+      sessionStorage.setItem(PID_KEY, pid);
+      sessionStorage.setItem(TOK_KEY, token);
+      sessionStorage.setItem(NAME_KEY, j.name);
       connect();
     } catch (e) {
       $("join_status").textContent = "Error: " + e.message;
@@ -36,7 +43,11 @@
 
   function connect() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws/player?pid=${encodeURIComponent(pid)}&token=${encodeURIComponent(token)}`);
+    ws = new WebSocket(
+      `${proto}://${location.host}/ws/player` +
+      `?room=${encodeURIComponent(ROOM)}` +
+      `&pid=${encodeURIComponent(pid)}&token=${encodeURIComponent(token)}`
+    );
     ws.addEventListener("open", () => {
       $("join").classList.add("hidden");
       $("play").classList.remove("hidden");
@@ -54,10 +65,10 @@
       // Fresh join dialog whenever the server rejects the session, whether
       // via our 4400/4401 codes or an HTTP 403 handshake failure (which the
       // browser reports as a close without ever having opened).
-      const rejected = ev.code === 4401 || ev.code === 4400 || !openedOnce;
+      const rejected = ev.code === 4401 || ev.code === 4400 || ev.code === 4404 || !openedOnce;
       if (rejected) {
-        sessionStorage.removeItem("jp_pid");
-        sessionStorage.removeItem("jp_token");
+        sessionStorage.removeItem(PID_KEY);
+        sessionStorage.removeItem(TOK_KEY);
         pid = null; token = null;
         $("play").classList.add("hidden");
         $("join").classList.remove("hidden");
@@ -116,7 +127,7 @@
 
   // Try reconnecting if we have a session already.
   if (pid && token) {
-    $("name").value = sessionStorage.getItem("jp_name") || "";
+    $("name").value = sessionStorage.getItem(NAME_KEY) || "";
     connect();
   }
 

@@ -7,19 +7,34 @@
 <link rel="stylesheet" href="/static/css/common.css" />
 <link rel="stylesheet" href="/static/css/host.css" />
 </head>
-<body class="host-ctrl">
+<body class="host-ctrl" data-room="{{ room_code }}" data-room-name="{{ room_name }}">
 
 <header class="ctrl-top">
   <div class="top-left">
     <span class="brand-sm">JParty</span>
     <span class="chip" id="round_chip">Setup</span>
+    <span class="chip" id="room_chip">{{ room_name }}</span>
   </div>
   <div class="top-msg" id="message_bar"></div>
   <div class="top-right">
-    <a id="board_link" href="/" target="_blank" class="link-btn">Open main screen ↗</a>
+    <a id="board_link" href="/?room={{ room_code }}" target="_blank" class="link-btn">Open main screen ↗</a>
+    <a href="/rooms" class="link-btn">Rooms</a>
     <button id="restart_btn" class="btn ghost" hidden>Restart</button>
   </div>
 </header>
+
+<!-- Passphrase gate -->
+<div id="pass_gate" class="pass-gate">
+  <div class="pass-card">
+    <h1>Host — {{ room_name }}</h1>
+    <p class="muted">Enter the room's passphrase to control this game.</p>
+    <form id="pass_form">
+      <input id="pass_input" type="password" autocomplete="current-password" placeholder="Passphrase" required />
+      <button class="btn primary" type="submit">Unlock</button>
+      <p id="pass_status" class="muted small"></p>
+    </form>
+  </div>
+</div>
 
 <main class="ctrl-main">
 

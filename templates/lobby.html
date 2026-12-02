@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JParty — Rooms</title>
+<link rel="stylesheet" href="/static/css/common.css" />
+<link rel="stylesheet" href="/static/css/lobby.css" />
+</head>
+<body class="lobby">
+
+<header class="lob-top">
+  <div class="brand">JParty</div>
+</header>
+
+<main class="lob-main">
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Rooms</h2>
+      <button id="refresh_btn" class="ghost">Refresh</button>
+    </div>
+    <ul id="room_list" class="room-list">
+      <li class="muted">Loading…</li>
+    </ul>
+    <p class="muted small">Opening the board (main screen) doesn't need the passphrase; host and players do.</p>
+  </section>
+
+  <section class="card">
+    <h2>Create a room</h2>
+    <form id="create_form" class="create">
+      <label>
+        <span>Name</span>
+        <input id="name" placeholder="e.g. Game Night" maxlength="40" required />
+      </label>
+      <label>
+        <span>Room code</span>
+        <input id="code" placeholder="GAMENIGHT" maxlength="24" required
+               pattern="[A-Za-z0-9-]+" />
+      </label>
+      <label>
+        <span>Passphrase</span>
+        <input id="passphrase" type="text" placeholder="shared with host + players"
+               maxlength="64" required />
+      </label>
+      <button class="primary" type="submit">Create</button>
+      <p id="create_status" class="muted small"></p>
+    </form>
+    <p class="muted small">Codes use A–Z, 0–9, and dashes. The passphrase is shared
+    between the host and the players — the main screen (board) doesn't need it.</p>
+  </section>
+
+</main>
+
+<script src="/static/js/lobby.js"></script>
+</body>
+</html>

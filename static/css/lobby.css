@@ -1,0 +1,113 @@
+.lobby {
+  background: linear-gradient(180deg, #0a0f26 0%, #11163a 100%);
+  color: #e8ecff;
+  min-height: 100vh;
+  font: 15px/1.45 "Inter", "Helvetica Neue", Arial, sans-serif;
+}
+.lob-top {
+  padding: 16px 20px;
+  border-bottom: 1px solid #2b3470;
+}
+.brand {
+  font-family: "Impact","Arial Black",sans-serif;
+  color: var(--jp-gold);
+  font-size: 1.6rem;
+  letter-spacing: 1px;
+}
+.lob-main {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.card {
+  background: #131a44;
+  border: 1px solid #2b3470;
+  border-radius: 12px;
+  padding: 18px;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.card-head h2 { margin: 0; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.3px; }
+
+.muted { color: #8d95c3; }
+.small { font-size: 0.85rem; }
+
+.room-list { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.room-list li {
+  background: #0d1230;
+  border: 1px solid #2b3470;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.room-list li.default { border-color: var(--jp-gold); }
+.room-list .r-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.room-list .rname { font-weight: 700; font-size: 1.05rem; }
+.room-list .rcode {
+  color: var(--jp-gold);
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 0.85rem;
+  margin-left: 6px;
+}
+.room-list .rchip {
+  background: #1a2258;
+  border: 1px solid #2b3470;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: #c7cff5;
+}
+.room-list .rchip.default { background: var(--jp-gold); color: #1a1500; border-color: var(--jp-gold); }
+.room-list .rmeta { color: #8d95c3; font-size: 0.85rem; margin-top: 6px; }
+.room-list .rlinks { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.room-list .rlinks a {
+  background: #1a2258;
+  color: #e8ecff;
+  text-decoration: none;
+  padding: 7px 12px;
+  border: 1px solid #2b3470;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.room-list .rlinks a:hover { background: #243278; }
+.room-list .rlinks a.main { background: var(--jp-gold); color: #1a1500; border-color: var(--jp-gold); }
+
+.create { display: grid; gap: 10px; }
+.create label { display: grid; gap: 4px; }
+.create label span { font-size: 0.8rem; color: #8d95c3; text-transform: uppercase; letter-spacing: 0.3px; }
+.create input {
+  background: #0d1230;
+  color: #e8ecff;
+  border: 1px solid #2b3470;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.95rem;
+  font-family: inherit;
+}
+.create input:focus { outline: none; border-color: var(--jp-gold); }
+
+button {
+  background: #1a2258;
+  color: #e8ecff;
+  border: 1px solid #2b3470;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.primary { background: var(--jp-gold); color: #1a1500; border-color: var(--jp-gold); }
+button.ghost { background: transparent; color: #8d95c3; padding: 6px 12px; font-size: 0.85rem; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }

@@ -9,6 +9,12 @@
   text-shadow: 2px 2px 0 #000;
   margin: 20px 0 10px;
 }
+.room-label {
+  text-align: center;
+  color: var(--jp-cream);
+  margin: 0 0 10px;
+}
+.room-label strong { color: var(--jp-gold); }
 .join-card {
   max-width: 420px;
   margin: 0 auto;
@@ -16,7 +22,7 @@
   padding: 20px;
   border-radius: 10px;
 }
-.join-card label { display: block; margin-bottom: 6px; font-weight: 600; }
+.join-card label { display: block; margin: 6px 0 6px; font-weight: 600; }
 .join-card input { margin-bottom: 10px; }
 .join-card button { width: 100%; }
 

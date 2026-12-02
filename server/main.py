@@ -1,11 +1,29 @@
 """FastAPI server for JParty-Web.
 
-Serves two pages:
-  /           host page (big screen, keyboard driven)
-  /play       player page (phone buzzer)
-and three WebSockets:
-  /ws/host    host control channel
-  /ws/player  player buzzer channel (requires ?token=... from /join)
+Multi-room: one server hosts many concurrent games. The default room
+(code STUDIOB, name "Studio B", passphrase "jeopardy") boots automatically
+so the single-game URLs keep working.
+
+Pages:
+  /?room=XYZ         board (main display, read-only)
+  /host?room=XYZ     host control panel (requires passphrase)
+  /play?room=XYZ     player (phone buzzer; requires passphrase to join)
+  /rooms             lobby — list rooms, create a room
+
+WebSockets:
+  /ws/board?room=XYZ                             read-only
+  /ws/host?room=XYZ&passphrase=…                 bidirectional
+  /ws/player?room=XYZ&pid=…&token=…              bidirectional
+
+JSON API (every body includes "room": "<code>"):
+  POST /api/rooms              {code, name, passphrase}  → create a room
+  GET  /api/rooms                                        → list summaries
+  DELETE /api/rooms/{code}     {passphrase}              → tear a room down
+  POST /api/join               {room, name, passphrase}  → player join
+  POST /api/load_game          {room, game_id|random, passphrase}
+  POST /api/start              {room, passphrase}
+  POST /api/restart            {room, passphrase}
+  POST /api/adjust_score       {room, pid, delta, passphrase}
 """
 
 from __future__ import annotations
@@ -21,127 +39,73 @@ from typing import Optional
 
 import qrcode
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .game import (
-    Game,
-    STATE_ANSWERING,
-    STATE_BOARD,
-    STATE_CLUE,
-    STATE_DD_WAGER,
-    STATE_END,
-    STATE_FINAL_CATEGORY,
-    STATE_FINAL_CLUE,
-    STATE_FINAL_JUDGE,
-    STATE_ROUND_INTRO,
-    STATE_WELCOME,
-)
+from .game import STATE_FINAL_JUDGE
 from .retrieve import RetrievalException, get_game, get_random_game
+from .rooms import (
+    DEFAULT_ROOM_CODE,
+    DEFAULT_ROOM_NAME,
+    DEFAULT_ROOM_PASSPHRASE,
+    Room,
+    RoomRegistry,
+    sanitize_code,
+)
 
 log = logging.getLogger("jparty")
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-app = FastAPI(title="JParty-Web")
+app = FastAPI(title="JParty-Web (multi-room)")
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
+registry = RoomRegistry()
+
 
 # ---------------------------------------------------------------------------
-# WebSocket registry + broadcaster
+# Broadcaster factory — bound to a specific Room
 # ---------------------------------------------------------------------------
 
-class Connections:
-    def __init__(self) -> None:
-        self.host_sockets: set[WebSocket] = set()
-        self.board_sockets: set[WebSocket] = set()
-        # pid -> set of sockets (allow multiple tabs for same player)
-        self.player_sockets: dict[str, set[WebSocket]] = {}
-
-    async def add_host(self, ws: WebSocket) -> None:
-        self.host_sockets.add(ws)
-
-    async def remove_host(self, ws: WebSocket) -> None:
-        self.host_sockets.discard(ws)
-
-    async def add_board(self, ws: WebSocket) -> None:
-        self.board_sockets.add(ws)
-
-    async def remove_board(self, ws: WebSocket) -> None:
-        self.board_sockets.discard(ws)
-
-    async def add_player(self, pid: str, ws: WebSocket) -> None:
-        self.player_sockets.setdefault(pid, set()).add(ws)
-
-    async def remove_player(self, pid: str, ws: WebSocket) -> None:
-        if pid in self.player_sockets:
-            self.player_sockets[pid].discard(ws)
-            if not self.player_sockets[pid]:
-                self.player_sockets.pop(pid, None)
-
-    async def send_to_host(self, msg: dict) -> None:
-        payload = json.dumps(msg)
-        dead = []
-        for ws in list(self.host_sockets):
-            try:
-                await ws.send_text(payload)
-            except Exception:
-                dead.append(ws)
-        for d in dead:
-            self.host_sockets.discard(d)
-
-    async def send_to_board(self, msg: dict) -> None:
-        payload = json.dumps(msg)
-        dead = []
-        for ws in list(self.board_sockets):
-            try:
-                await ws.send_text(payload)
-            except Exception:
-                dead.append(ws)
-        for d in dead:
-            self.board_sockets.discard(d)
-
-    async def send_to_player(self, pid: str, msg: dict) -> None:
-        sockets = self.player_sockets.get(pid, set())
-        if not sockets:
-            return
-        payload = json.dumps(msg)
-        dead = []
-        for ws in list(sockets):
-            try:
-                await ws.send_text(payload)
-            except Exception:
-                dead.append(ws)
-        for d in dead:
-            sockets.discard(d)
+def _make_broadcaster(room: Room):
+    async def broadcast() -> None:
+        """Push the current snapshot to every socket in THIS room."""
+        snap = room.game.host_snapshot()
+        try:
+            await room.connections.send_to_host({"type": "state", "snapshot": snap})
+        except Exception:
+            log.exception("[%s] host broadcast failed", room.code)
+        try:
+            await room.connections.send_to_board({"type": "state", "snapshot": snap})
+        except Exception:
+            log.exception("[%s] board broadcast failed", room.code)
+        for pid in list(room.game.players.keys()):
+            if pid in room.connections.player_sockets:
+                try:
+                    await room.connections.send_to_player(
+                        pid, {"type": "state", "snapshot": room.game.player_snapshot(pid)}
+                    )
+                except Exception:
+                    log.exception("[%s] player broadcast failed for %s", room.code, pid)
+        room.touch()
+    return broadcast
 
 
-connections = Connections()
+# ---------------------------------------------------------------------------
+# Startup: seed the default room
+# ---------------------------------------------------------------------------
 
-
-async def broadcast() -> None:
-    """Push the current snapshot to every connected host, board, and player."""
-    snap = game.host_snapshot()
-    try:
-        await connections.send_to_host({"type": "state", "snapshot": snap})
-    except Exception:
-        log.exception("host broadcast failed")
-    try:
-        await connections.send_to_board({"type": "state", "snapshot": snap})
-    except Exception:
-        log.exception("board broadcast failed")
-    for pid in list(game.players.keys()):
-        if pid in connections.player_sockets:
-            try:
-                await connections.send_to_player(
-                    pid, {"type": "state", "snapshot": game.player_snapshot(pid)}
-                )
-            except Exception:
-                log.exception("player broadcast failed for %s", pid)
-
-
-game = Game(broadcast_cb=broadcast)
+@app.on_event("startup")
+async def _seed_default_room() -> None:
+    if registry.get(DEFAULT_ROOM_CODE) is None:
+        registry.create(
+            code=DEFAULT_ROOM_CODE,
+            name=DEFAULT_ROOM_NAME,
+            passphrase=DEFAULT_ROOM_PASSPHRASE,
+            broadcaster_factory=_make_broadcaster,
+        )
+        log.info("Seeded default room %s (%s)", DEFAULT_ROOM_CODE, DEFAULT_ROOM_NAME)
 
 
 # ---------------------------------------------------------------------------
@@ -149,7 +113,6 @@ game = Game(broadcast_cb=broadcast)
 # ---------------------------------------------------------------------------
 
 def _local_ip() -> str:
-    """Best-effort LAN IP so the QR code points phones at the right host."""
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 53))
@@ -168,18 +131,42 @@ def _qr_data_url(text: str) -> str:
     return f"data:image/png;base64,{b64}"
 
 
+def _room_from_query(request: Request) -> str:
+    code = request.query_params.get("room") or DEFAULT_ROOM_CODE
+    return sanitize_code(code) or DEFAULT_ROOM_CODE
+
+
+def _require_room(code: Optional[str]) -> Room:
+    room = registry.get(code or "")
+    if room is None:
+        raise HTTPException(status_code=404, detail=f"Room {code!r} not found")
+    return room
+
+
+def _require_passphrase(room: Room, supplied: Optional[str]) -> None:
+    if (supplied or "") != room.passphrase:
+        raise HTTPException(status_code=403, detail="Wrong room passphrase")
+
+
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
 async def board_page(request: Request):
-    """The shared/main display: board, clue text, scores, and the join QR."""
+    code = _room_from_query(request)
+    # Soft existence check — if someone asks for a nonexistent room, bounce
+    # them to the lobby rather than a bare 404.
+    if registry.get(code) is None:
+        return RedirectResponse("/rooms", status_code=303)
     ip = _local_ip()
     port = request.url.port or 8000
-    join_url = f"http://{ip}:{port}/play"
-    host_url = f"http://{ip}:{port}/host"
+    room = registry.require(code)
+    join_url = f"http://{ip}:{port}/play?room={code}"
+    host_url = f"http://{ip}:{port}/host?room={code}"
     return templates.TemplateResponse(request, "board.html", {
+        "room_code": code,
+        "room_name": room.name,
         "join_url": join_url,
         "qr_data_url": _qr_data_url(join_url),
         "host_url": host_url,
@@ -189,33 +176,105 @@ async def board_page(request: Request):
 
 @app.get("/host", response_class=HTMLResponse)
 async def host_page(request: Request):
-    """Private control panel: load game, pick clues, see answers, judge,
-    adjust scores."""
-    return templates.TemplateResponse(request, "host.html", {})
+    code = _room_from_query(request)
+    if registry.get(code) is None:
+        return RedirectResponse("/rooms", status_code=303)
+    room = registry.require(code)
+    return templates.TemplateResponse(request, "host.html", {
+        "room_code": code,
+        "room_name": room.name,
+    })
 
 
 @app.get("/play", response_class=HTMLResponse)
 async def player_page(request: Request):
-    return templates.TemplateResponse(request, "player.html", {})
+    code = _room_from_query(request)
+    if registry.get(code) is None:
+        return RedirectResponse("/rooms", status_code=303)
+    room = registry.require(code)
+    return templates.TemplateResponse(request, "player.html", {
+        "room_code": code,
+        "room_name": room.name,
+    })
+
+
+@app.get("/rooms", response_class=HTMLResponse)
+async def lobby_page(request: Request):
+    return templates.TemplateResponse(request, "lobby.html", {})
 
 
 # ---------------------------------------------------------------------------
-# JSON API
+# Rooms API
+# ---------------------------------------------------------------------------
+
+@app.get("/api/rooms")
+async def api_list_rooms():
+    return {
+        "rooms": [r.summary() for r in registry.all()],
+        "default": DEFAULT_ROOM_CODE,
+    }
+
+
+@app.post("/api/rooms")
+async def api_create_room(payload: dict):
+    code = sanitize_code((payload or {}).get("code", ""))
+    name = (payload or {}).get("name", "") or code
+    passphrase = (payload or {}).get("passphrase", "")
+    if not code:
+        raise HTTPException(status_code=400, detail="Room code required (A-Z, 0-9, -)")
+    if not passphrase:
+        raise HTTPException(status_code=400, detail="Passphrase required")
+    try:
+        room = registry.create(code, name, passphrase, _make_broadcaster)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return {"ok": True, "code": room.code, "name": room.name}
+
+
+@app.delete("/api/rooms/{code}")
+async def api_delete_room(code: str, payload: Optional[dict] = None):
+    room = _require_room(code)
+    _require_passphrase(room, (payload or {}).get("passphrase"))
+    try:
+        registry.delete(code)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    # Kick everyone who's still connected.
+    for ws in list(room.connections.host_sockets):
+        try: await ws.close(code=4404)
+        except Exception: pass
+    for ws in list(room.connections.board_sockets):
+        try: await ws.close(code=4404)
+        except Exception: pass
+    for pid, bucket in list(room.connections.player_sockets.items()):
+        for ws in list(bucket):
+            try: await ws.close(code=4404)
+            except Exception: pass
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Per-room JSON API
 # ---------------------------------------------------------------------------
 
 @app.post("/api/join")
 async def api_join(payload: dict):
+    """Player joins a room. Needs the room's passphrase."""
+    room = _require_room((payload or {}).get("room"))
+    _require_passphrase(room, (payload or {}).get("passphrase"))
     name = (payload or {}).get("name", "")
     try:
-        p = game.add_player(name)
+        p = room.game.add_player(name)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    await broadcast()
-    return {"pid": p.pid, "token": p.token, "name": p.name}
+    await _make_broadcaster(room)()
+    return {"pid": p.pid, "token": p.token, "name": p.name, "room": room.code}
 
 
 @app.post("/api/load_game")
 async def api_load_game(payload: dict):
+    room = _require_room((payload or {}).get("room"))
+    _require_passphrase(room, (payload or {}).get("passphrase"))
     gid = (payload or {}).get("game_id", "").strip()
     random_pick = bool((payload or {}).get("random"))
     try:
@@ -233,34 +292,40 @@ async def api_load_game(payload: dict):
     if not data.valid():
         raise HTTPException(status_code=502,
                             detail="Game loaded but is incomplete or malformed")
-    game.load_game(data)
-    await broadcast()
+    room.game.load_game(data)
+    await _make_broadcaster(room)()
     return {"ok": True, "data": data.to_dict()}
 
 
 @app.post("/api/start")
-async def api_start():
+async def api_start(payload: dict):
+    room = _require_room((payload or {}).get("room"))
+    _require_passphrase(room, (payload or {}).get("passphrase"))
     try:
-        game.start_game()
+        room.game.start_game()
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    await broadcast()
+    await _make_broadcaster(room)()
     return {"ok": True}
 
 
 @app.post("/api/adjust_score")
 async def api_adjust_score(payload: dict):
-    pid = payload.get("pid")
-    delta = int(payload.get("delta", 0))
-    game.adjust_score(pid, delta)
-    await broadcast()
+    room = _require_room((payload or {}).get("room"))
+    _require_passphrase(room, (payload or {}).get("passphrase"))
+    pid = (payload or {}).get("pid")
+    delta = int((payload or {}).get("delta", 0))
+    room.game.adjust_score(pid, delta)
+    await _make_broadcaster(room)()
     return {"ok": True}
 
 
 @app.post("/api/restart")
-async def api_restart():
-    game.restart()
-    await broadcast()
+async def api_restart(payload: dict):
+    room = _require_room((payload or {}).get("room"))
+    _require_passphrase(room, (payload or {}).get("passphrase"))
+    room.game.restart()
+    await _make_broadcaster(room)()
     return {"ok": True}
 
 
@@ -270,120 +335,141 @@ async def api_restart():
 
 @app.websocket("/ws/board")
 async def ws_board(ws: WebSocket):
-    """Read-only state feed for the main display."""
+    """Read-only state feed for the main display. No passphrase."""
     await ws.accept()
-    await connections.add_board(ws)
+    code = sanitize_code(ws.query_params.get("room") or DEFAULT_ROOM_CODE) or DEFAULT_ROOM_CODE
+    room = registry.get(code)
+    if room is None:
+        await ws.close(code=4404)
+        return
+    room.connections.add_board(ws)
+    room.touch()
     try:
-        await ws.send_text(json.dumps({"type": "state", "snapshot": game.host_snapshot()}))
+        await ws.send_text(json.dumps({"type": "state", "snapshot": room.game.host_snapshot()}))
         while True:
-            # Discard whatever a display sends; it has no commands.
+            # Discard anything a display sends; it has no commands.
             await ws.receive_text()
     except WebSocketDisconnect:
         pass
     finally:
-        await connections.remove_board(ws)
+        room.connections.remove_board(ws)
 
 
 @app.websocket("/ws/host")
 async def ws_host(ws: WebSocket):
     await ws.accept()
-    await connections.add_host(ws)
+    code = sanitize_code(ws.query_params.get("room") or DEFAULT_ROOM_CODE) or DEFAULT_ROOM_CODE
+    room = registry.get(code)
+    if room is None:
+        await ws.close(code=4404)
+        return
+    supplied = ws.query_params.get("passphrase", "")
+    if supplied != room.passphrase:
+        await ws.close(code=4403)
+        return
+    room.connections.add_host(ws)
+    room.touch()
+    broadcast = _make_broadcaster(room)
     try:
-        await ws.send_text(json.dumps({"type": "state", "snapshot": game.host_snapshot()}))
+        await ws.send_text(json.dumps({"type": "state", "snapshot": room.game.host_snapshot()}))
         while True:
             raw = await ws.receive_text()
             try:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            await handle_host_msg(msg)
+            await _handle_host_msg(room, broadcast, msg)
     except WebSocketDisconnect:
         pass
     finally:
-        await connections.remove_host(ws)
+        room.connections.remove_host(ws)
 
 
-async def handle_host_msg(msg: dict) -> None:
+async def _handle_host_msg(room: Room, broadcast, msg: dict) -> None:
     kind = msg.get("type")
     try:
         if kind == "pick_clue":
-            await game.pick_clue(int(msg["col"]), int(msg["row"]))
+            await room.game.pick_clue(int(msg["col"]), int(msg["row"]))
         elif kind == "advance":
-            await game.advance()
+            await room.game.advance()
         elif kind == "correct":
-            if game.state == STATE_FINAL_JUDGE:
-                await game.judge_final(True)
+            if room.game.state == STATE_FINAL_JUDGE:
+                await room.game.judge_final(True)
             else:
-                await game.judge(True)
+                await room.game.judge(True)
         elif kind == "incorrect":
-            if game.state == STATE_FINAL_JUDGE:
-                await game.judge_final(False)
+            if room.game.state == STATE_FINAL_JUDGE:
+                await room.game.judge_final(False)
             else:
-                await game.judge(False)
+                await room.game.judge(False)
         elif kind == "adjust_score":
-            game.adjust_score(msg["pid"], int(msg["delta"]))
+            room.game.adjust_score(msg["pid"], int(msg["delta"]))
         elif kind == "restart":
-            game.restart()
+            room.game.restart()
         elif kind == "remove_player":
-            game.remove_player(msg["pid"])
+            room.game.remove_player(msg["pid"])
         elif kind == "ping":
             pass
     except ValueError as e:
-        await connections.send_to_host({"type": "error", "message": str(e)})
+        await room.connections.send_to_host({"type": "error", "message": str(e)})
     await broadcast()
 
 
 @app.websocket("/ws/player")
 async def ws_player(ws: WebSocket):
+    await ws.accept()
+    code = sanitize_code(ws.query_params.get("room") or DEFAULT_ROOM_CODE) or DEFAULT_ROOM_CODE
+    room = registry.get(code)
+    if room is None:
+        await ws.close(code=4404)
+        return
     pid = ws.query_params.get("pid")
     token = ws.query_params.get("token")
-    # Accept first so the close code reaches the client; closing before accept
-    # just returns HTTP 403 and loses the code.
-    await ws.accept()
     if not pid or not token:
         await ws.close(code=4400)
         return
-    p = game.get_player(pid)
+    p = room.game.get_player(pid)
     if p is None or p.token != token:
         await ws.close(code=4401)
         return
     p.connected = True
-    await connections.add_player(pid, ws)
+    room.connections.add_player(pid, ws)
+    room.touch()
+    broadcast = _make_broadcaster(room)
     await broadcast()
     try:
-        await ws.send_text(json.dumps({"type": "state", "snapshot": game.player_snapshot(pid)}))
+        await ws.send_text(json.dumps({"type": "state", "snapshot": room.game.player_snapshot(pid)}))
         while True:
             raw = await ws.receive_text()
             try:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            await handle_player_msg(pid, msg)
+            await _handle_player_msg(room, broadcast, pid, msg)
     except WebSocketDisconnect:
         pass
     finally:
-        await connections.remove_player(pid, ws)
-        # Mark disconnected if this was the last socket
-        if pid not in connections.player_sockets:
-            player = game.get_player(pid)
+        room.connections.remove_player(pid, ws)
+        if pid not in room.connections.player_sockets:
+            player = room.game.get_player(pid)
             if player:
                 player.connected = False
             await broadcast()
 
 
-async def handle_player_msg(pid: str, msg: dict) -> None:
+async def _handle_player_msg(room: Room, broadcast, pid: str, msg: dict) -> None:
     kind = msg.get("type")
     try:
         if kind == "buzz":
-            await game.buzz(pid)
+            await room.game.buzz(pid)
         elif kind == "dd_wager":
-            await game.submit_dd_wager(pid, int(msg.get("wager", 0)))
+            await room.game.submit_dd_wager(pid, int(msg.get("wager", 0)))
         elif kind == "final_wager":
-            await game.submit_final_wager(pid, int(msg.get("wager", 0)))
+            await room.game.submit_final_wager(pid, int(msg.get("wager", 0)))
         elif kind == "final_answer":
-            await game.submit_final_answer(pid, str(msg.get("answer", "")))
+            await room.game.submit_final_answer(pid, str(msg.get("answer", "")))
         elif kind == "ping":
             pass
     except ValueError as e:
-        await connections.send_to_player(pid, {"type": "error", "message": str(e)})
+        await room.connections.send_to_player(pid, {"type": "error", "message": str(e)})
     await broadcast()
