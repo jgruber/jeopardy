@@ -1,11 +1,15 @@
-Drop these files here to replace the fallback Web Audio beeps with real audio:
+Sound effects, transcoded from the upstream JParty WAVs in
+https://github.com/stuartthomas25/JParty/tree/master/jparty/data (GPL-3)
+with ffmpeg at `-codec:a libmp3lame -q:a 4` to keep the repo small:
 
-  theme.mp3     — intro / lobby theme
-  dd.mp3        — Daily Double sting
-  applause.mp3  — correct-answer applause
-  stumped.mp3   — nobody got it
-  final.mp3     — Final Jeopardy "think" music
+  theme.mp3       (= upstream intro.wav)  — welcome / lobby theme
+  dd.mp3          Daily Double sting
+  applause.mp3    correct-answer applause
+  stumped.mp3     nobody got it
+  final.mp3       Final Jeopardy "think" music
+  board_fill.mp3  (reserved; board-fill whoosh)
 
-Any missing file is replaced at runtime by a synthesized placeholder, so the
-game is playable without installing any assets. The audio elements that load
-these paths live in templates/host.html.
+Delete any file to fall back to a synthesized Web Audio placeholder, or
+drop a file at the same path to use your own clip. The audio elements
+that load these paths live in templates/host.html (dd / applause /
+stumped) and templates/board.html (all of the above).

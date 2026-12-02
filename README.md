@@ -16,9 +16,11 @@ keyboard-driven) and the player page (phone buzzers) in a browser.
 * **Daily Doubles** with wager entry on the controller's phone.
 * **Final Jeopardy** with wagering, typed answers, timer, and judging in
   ascending-score order.
-* **Sounds**: theme, Daily Double sting, applause, stumped, Final music.
-  Drop MP3s in `static/sounds/` or let the built-in Web Audio placeholders
-  stand in.
+* **Sounds**: theme, Daily Double sting, applause, stumped, Final music —
+  the original clips from upstream `jparty/data/` ship with this repo
+  in `static/sounds/`, transcoded to MP3 to keep the repo small. Delete
+  any file to swap in a synthesized Web Audio placeholder, or replace
+  any file to use your own clip.
 * **Lowest-score starts each round / after a correct answer** rules.
 * Host adjudicates with keyboard: `Space` = advance, `←` = correct,
   `→` = incorrect, `Esc` = restart. Manual ±100 score buttons on each
@@ -61,7 +63,7 @@ connect. Swap to bridged networking by commenting `network_mode` out and
 uncommenting the `ports:` block — if you do, the auto-detected QR URL still
 works as long as you hit the server from the LAN IP in the first place.
 
-Drop MP3s into `./static/sounds/` to replace the Web Audio fallbacks
+Replace the `.mp3` files in `./static/sounds/` to use your own clips
 (mounted read-only into the container).
 
 ## Three screens
@@ -113,7 +115,7 @@ templates/
 static/
   css/*.css
   js/host.js, player.js, sounds.js
-  sounds/              # drop mp3s here (optional)
+  sounds/              # MP3s transcoded from upstream jparty/data/*.wav
 ```
 
 ## Notes
