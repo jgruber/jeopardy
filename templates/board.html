@@ -17,27 +17,20 @@
   <p class="sound-gate-hint">Browsers need a one-time tap on this page before they'll play audio.</p>
 </div>
 
-<!-- Pre-game welcome -->
+<!-- Pre-game welcome: just the room name + a waiting banner. The join/host
+     QR codes live on the room home page (/r?room=…); this TV display
+     stays clean. -->
 <section id="welcome" class="screen">
-  <h1 class="brand">JParty — {{ room_name }}</h1>
-  <div class="setup">
-    <div class="setup-col center">
-      <h2>Players — scan to join</h2>
-      <img id="qr" src="{{ qr_data_url }}" alt="Players join QR" />
-      <div class="join-url"><a href="{{ join_url }}" target="_blank">{{ join_url }}</a></div>
-    </div>
-    <div class="setup-col">
-      <h2>Players (<span id="player_count">0</span>)</h2>
-      <ul id="player_list" class="player-list"></ul>
-      <p id="wait_hint" class="hint">Waiting for the host to start the game…</p>
-    </div>
-    <div class="setup-col center">
-      <h2>Host — scan to run the game</h2>
-      <img id="host_qr" src="{{ host_qr_data_url }}" alt="Host QR" class="qr-sm" />
-      <div class="join-url"><a href="{{ host_url }}" target="_blank">{{ host_url }}</a></div>
-      <p class="hint">Only the game host should scan this.</p>
-    </div>
+  <h1 class="brand">JParty</h1>
+  <h2 class="room-sub">{{ room_name }}</h2>
+  <div class="wait-banner">
+    <div class="wait-dot"></div>
+    <p>Waiting for the host to start the game…</p>
   </div>
+  <p class="wait-hint">
+    <span id="wait_player_count">0</span> player<span id="wait_s">s</span>
+    joined · <span class="muted">Players list on the host screen.</span>
+  </p>
 </section>
 
 <!-- In-game -->

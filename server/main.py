@@ -155,24 +155,53 @@ def _require_passphrase(room: Room, supplied: Optional[str]) -> None:
 # ---------------------------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
-async def board_page(request: Request):
+async def lobby_page(request: Request):
+    """Entry point: pick (or create) a room."""
+    return templates.TemplateResponse(request, "lobby.html", {})
+
+
+@app.get("/rooms")
+async def rooms_alias():
+    """Legacy URL — the lobby lives at / now."""
+    return RedirectResponse("/", status_code=307)
+
+
+@app.get("/r", response_class=HTMLResponse)
+async def room_home_page(request: Request):
+    """The 'room home' hub — three QR codes (Players, Game Board, Host)
+    and the live roster of joined players."""
     code = _room_from_query(request)
-    # Soft existence check — if someone asks for a nonexistent room, bounce
-    # them to the lobby rather than a bare 404.
     if registry.get(code) is None:
-        return RedirectResponse("/rooms", status_code=303)
+        return RedirectResponse("/", status_code=303)
+    room = registry.require(code)
     ip = _local_ip()
     port = request.url.port or 8000
-    room = registry.require(code)
-    join_url = f"http://{ip}:{port}/play?room={code}"
+    play_url = f"http://{ip}:{port}/play?room={code}"
+    board_url = f"http://{ip}:{port}/board?room={code}"
     host_url = f"http://{ip}:{port}/host?room={code}"
+    return templates.TemplateResponse(request, "room_home.html", {
+        "room_code": code,
+        "room_name": room.name,
+        "play_url": play_url,
+        "play_qr": _qr_data_url(play_url),
+        "board_url": board_url,
+        "board_qr": _qr_data_url(board_url),
+        "host_url": host_url,
+        "host_qr": _qr_data_url(host_url),
+    })
+
+
+@app.get("/board", response_class=HTMLResponse)
+async def board_page(request: Request):
+    """Main TV display — read-only game board. Opens straight into a
+    'waiting for host' banner pre-game."""
+    code = _room_from_query(request)
+    if registry.get(code) is None:
+        return RedirectResponse("/", status_code=303)
+    room = registry.require(code)
     return templates.TemplateResponse(request, "board.html", {
         "room_code": code,
         "room_name": room.name,
-        "join_url": join_url,
-        "qr_data_url": _qr_data_url(join_url),
-        "host_url": host_url,
-        "host_qr_data_url": _qr_data_url(host_url),
     })
 
 
@@ -180,7 +209,7 @@ async def board_page(request: Request):
 async def host_page(request: Request):
     code = _room_from_query(request)
     if registry.get(code) is None:
-        return RedirectResponse("/rooms", status_code=303)
+        return RedirectResponse("/", status_code=303)
     room = registry.require(code)
     return templates.TemplateResponse(request, "host.html", {
         "room_code": code,
@@ -192,17 +221,12 @@ async def host_page(request: Request):
 async def player_page(request: Request):
     code = _room_from_query(request)
     if registry.get(code) is None:
-        return RedirectResponse("/rooms", status_code=303)
+        return RedirectResponse("/", status_code=303)
     room = registry.require(code)
     return templates.TemplateResponse(request, "player.html", {
         "room_code": code,
         "room_name": room.name,
     })
-
-
-@app.get("/rooms", response_class=HTMLResponse)
-async def lobby_page(request: Request):
-    return templates.TemplateResponse(request, "lobby.html", {})
 
 
 @app.get("/editor", response_class=HTMLResponse)
@@ -235,6 +259,19 @@ async def api_create_room(payload: dict):
         room = registry.create(code, name, passphrase, _make_broadcaster)
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
+    return {"ok": True, "code": room.code, "name": room.name}
+
+
+@app.post("/api/rooms/{code}/check")
+async def api_check_room(code: str, payload: dict):
+    """Validate a room's passphrase without doing anything else.
+
+    Used by the lobby before redirecting into /r?room=... so a wrong
+    passphrase surfaces an error instead of silently sending the user
+    to a page that won't work anyway.
+    """
+    room = _require_room(code)
+    _require_passphrase(room, (payload or {}).get("passphrase"))
     return {"ok": True, "code": room.code, "name": room.name}
 
 

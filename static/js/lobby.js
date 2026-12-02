@@ -1,7 +1,8 @@
-// Lobby — list rooms, create a room.
+// Lobby — pick a room, enter its passphrase, land on /r?room=…
 
 (function () {
   const $ = (id) => document.getElementById(id);
+  let pendingJoin = null;   // {code, name} while modal is open
 
   async function refresh() {
     try {
@@ -18,53 +19,91 @@
     const ul = $("room_list");
     ul.innerHTML = "";
     if (!rooms.length) {
-      ul.innerHTML = '<li class="muted">No rooms yet.</li>';
+      ul.innerHTML = '<li class="muted">No rooms yet — create one below.</li>';
       return;
     }
     rooms.sort((a, b) => a.code.localeCompare(b.code));
     rooms.forEach(r => {
       const li = document.createElement("li");
       if (r.code === defaultCode) li.classList.add("default");
-      const state = labelFor(r);
       li.innerHTML = `
-        <div class="r-top">
+        <div class="r-info">
           <div>
             <span class="rname">${esc(r.name)}</span>
             <span class="rcode">${esc(r.code)}</span>
+            ${r.code === defaultCode ? '<span class="rchip default">Default</span>' : ""}
           </div>
-          <span class="rchip${r.code === defaultCode ? " default" : ""}">${state}</span>
+          <div class="rmeta">${labelFor(r)}</div>
         </div>
-        <div class="rmeta">
-          ${r.players_connected}/${r.players_total || r.players_connected} player(s) connected
-          ${r.has_game_loaded ? " · Game: " + esc(r.game_date || "loaded") : ""}
-        </div>
-        <div class="rlinks">
-          <a class="main" href="/?room=${encodeURIComponent(r.code)}">Main screen</a>
-          <a href="/host?room=${encodeURIComponent(r.code)}">Host</a>
-          <a href="/play?room=${encodeURIComponent(r.code)}">Join as player</a>
-        </div>`;
+        <button class="join-btn primary">Join →</button>`;
+      li.querySelector(".join-btn").addEventListener("click", () => openJoin(r));
       ul.appendChild(li);
     });
   }
 
   function labelFor(r) {
     const map = {
-      welcome: "Lobby",
+      welcome: "Open — no game started",
+      round_intro: "Between rounds",
       board: "Round " + ((r.round_index || 0) + 1),
       clue: "In a clue",
       answering: "Judging",
       dd_wager: "Daily Double",
-      round_intro: "Between rounds",
       final_category: "Final — wagering",
       final_clue: "Final — answering",
       final_judge: "Final — judging",
       end: "Game over",
     };
-    return map[r.state] || r.state || "—";
+    const state = map[r.state] || r.state || "—";
+    const players = r.players_connected || 0;
+    return `${state} · ${players} player${players === 1 ? "" : "s"} connected`;
   }
 
-  $("refresh_btn").addEventListener("click", refresh);
+  // ---- Join flow ----
+  function openJoin(r) {
+    pendingJoin = { code: r.code, name: r.name };
+    $("join_title").textContent = `Join “${r.name}”`;
+    $("join_status").textContent = "";
+    $("join_pass").value = "";
+    $("join_modal").classList.remove("hidden");
+    setTimeout(() => $("join_pass").focus(), 0);
+  }
+  function closeJoin() {
+    pendingJoin = null;
+    $("join_modal").classList.add("hidden");
+  }
+  $("join_cancel").addEventListener("click", closeJoin);
+  $("join_modal").addEventListener("click", (e) => {
+    if (e.target.id === "join_modal") closeJoin();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("join_modal").classList.contains("hidden")) closeJoin();
+  });
 
+  $("join_form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!pendingJoin) return;
+    const pass = $("join_pass").value;
+    if (!pass) { $("join_status").textContent = "Passphrase required."; return; }
+    $("join_status").textContent = "Checking…";
+    try {
+      const r = await fetch(`/api/rooms/${encodeURIComponent(pendingJoin.code)}/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passphrase: pass }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || "check failed");
+      // Cache the passphrase for THIS tab so the room-home page + any
+      // later host visit from the same browser doesn't re-prompt.
+      sessionStorage.setItem(`jp_pass__${pendingJoin.code}`, pass);
+      location.href = `/r?room=${encodeURIComponent(pendingJoin.code)}`;
+    } catch (e) {
+      $("join_status").textContent = e.message;
+    }
+  });
+
+  // ---- Create flow ----
   $("create_form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const code = $("code").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
@@ -79,9 +118,8 @@
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "create failed");
-      $("create_status").textContent = "Created " + j.code + ".";
-      $("code").value = ""; $("name").value = ""; $("passphrase").value = "";
-      await refresh();
+      sessionStorage.setItem(`jp_pass__${j.code}`, passphrase);
+      location.href = `/r?room=${encodeURIComponent(j.code)}`;
     } catch (e) {
       $("create_status").textContent = "Error: " + e.message;
     }

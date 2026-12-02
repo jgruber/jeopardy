@@ -41,19 +41,9 @@
     $("game").classList.toggle("hidden", inWelcome);
 
     if (inWelcome) {
-      const connected = state.players.filter(p => p.connected);
-      $("player_count").textContent = connected.length;
-      const ul = $("player_list");
-      ul.innerHTML = "";
-      state.players.forEach(p => {
-        const li = document.createElement("li");
-        if (!p.connected) li.classList.add("dc");
-        li.innerHTML = `<span>${esc(p.name)}</span>`;
-        ul.appendChild(li);
-      });
-      $("wait_hint").textContent = state.data
-        ? "Game loaded — waiting for the host to start."
-        : "Waiting for the host to load a game…";
+      const connected = state.players.filter(p => p.connected).length;
+      $("wait_player_count").textContent = connected;
+      $("wait_s").textContent = connected === 1 ? "" : "s";
       return;
     }
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>JParty — Rooms</title>
+<title>JParty</title>
 <link rel="stylesheet" href="/static/css/common.css" />
 <link rel="stylesheet" href="/static/css/lobby.css" />
 </head>
@@ -11,24 +11,23 @@
 
 <header class="lob-top">
   <div class="brand">JParty</div>
-  <a href="/editor" class="link-btn">Game editor ↗</a>
 </header>
 
 <main class="lob-main">
 
   <section class="card">
-    <div class="card-head">
-      <h2>Rooms</h2>
-      <button id="refresh_btn" class="ghost">Refresh</button>
-    </div>
+    <h2>Join a room</h2>
+    <p class="muted small">
+      Pick a room and enter its passphrase. You'll land on the room's home
+      page with QR codes for the main screen, the host, and players.
+    </p>
     <ul id="room_list" class="room-list">
-      <li class="muted">Loading…</li>
+      <li class="muted">Loading rooms…</li>
     </ul>
-    <p class="muted small">Opening the board (main screen) doesn't need the passphrase; host and players do.</p>
   </section>
 
   <section class="card">
-    <h2>Create a room</h2>
+    <h2>Create a new room</h2>
     <form id="create_form" class="create">
       <label>
         <span>Name</span>
@@ -37,21 +36,51 @@
       <label>
         <span>Room code</span>
         <input id="code" placeholder="GAMENIGHT" maxlength="24" required
-               pattern="[A-Za-z0-9-]+" />
+               pattern="[A-Za-z0-9-]+" autocomplete="off" />
       </label>
       <label>
         <span>Passphrase</span>
         <input id="passphrase" type="text" placeholder="shared with host + players"
-               maxlength="64" required />
+               maxlength="64" required autocomplete="off" />
       </label>
-      <button class="primary" type="submit">Create</button>
+      <button class="primary" type="submit">Create &amp; open</button>
       <p id="create_status" class="muted small"></p>
     </form>
-    <p class="muted small">Codes use A–Z, 0–9, and dashes. The passphrase is shared
-    between the host and the players — the main screen (board) doesn't need it.</p>
+    <p class="muted small">
+      Codes use A–Z, 0–9 and dashes. The passphrase is shared between the
+      host and the players.
+    </p>
+  </section>
+
+  <section class="card cta-card">
+    <div class="cta-text">
+      <h2>Design your own game</h2>
+      <p class="muted small">
+        Build your own 6×5 Jeopardy / Double Jeopardy boards plus Final.
+        Save it with an ID, import or export as JSON, and load it from the
+        host page later.
+      </p>
+    </div>
+    <a href="/editor" class="btn big primary">Design a game →</a>
   </section>
 
 </main>
+
+<!-- Passphrase prompt modal -->
+<div id="join_modal" class="modal hidden" aria-hidden="true">
+  <div class="modal-card">
+    <h3 id="join_title">Enter passphrase</h3>
+    <form id="join_form">
+      <input id="join_pass" type="password" autocomplete="current-password"
+             placeholder="Room passphrase" required />
+      <div class="actions">
+        <button type="button" id="join_cancel" class="ghost">Cancel</button>
+        <button type="submit" class="primary">Join</button>
+      </div>
+      <p id="join_status" class="muted small"></p>
+    </form>
+  </div>
+</div>
 
 <script src="/static/js/lobby.js"></script>
 </body>

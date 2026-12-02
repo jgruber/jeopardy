@@ -61,14 +61,12 @@
   border: 1px solid #2b3470;
   border-radius: 10px;
   padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 .room-list li.default { border-color: var(--jp-gold); }
-.room-list .r-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
+.room-list .r-info { flex: 1; min-width: 0; }
 .room-list .rname { font-weight: 700; font-size: 1.05rem; }
 .room-list .rcode {
   color: var(--jp-gold);
@@ -81,24 +79,87 @@
   border: 1px solid #2b3470;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   color: #c7cff5;
+  margin-left: 6px;
+  vertical-align: middle;
 }
 .room-list .rchip.default { background: var(--jp-gold); color: #1a1500; border-color: var(--jp-gold); }
-.room-list .rmeta { color: #8d95c3; font-size: 0.85rem; margin-top: 6px; }
-.room-list .rlinks { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
-.room-list .rlinks a {
-  background: #1a2258;
-  color: #e8ecff;
-  text-decoration: none;
-  padding: 7px 12px;
-  border: 1px solid #2b3470;
-  border-radius: 6px;
-  font-size: 0.85rem;
-  font-weight: 600;
+.room-list .rmeta { color: #8d95c3; font-size: 0.8rem; margin-top: 2px; }
+
+/* Modal */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(10,15,38,0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
 }
-.room-list .rlinks a:hover { background: #243278; }
-.room-list .rlinks a.main { background: var(--jp-gold); color: #1a1500; border-color: var(--jp-gold); }
+.modal.hidden { display: none; }
+.modal-card {
+  background: #131a44;
+  border: 1px solid #2b3470;
+  border-radius: 14px;
+  padding: 24px;
+  width: 100%;
+  max-width: 400px;
+}
+.modal-card h3 {
+  margin: 0 0 14px;
+  font-family: "Impact","Arial Black",sans-serif;
+  color: var(--jp-gold);
+  letter-spacing: 1px;
+}
+.modal-card form { display: grid; gap: 12px; }
+.modal-card input {
+  background: #0d1230;
+  color: #e8ecff;
+  border: 1px solid #2b3470;
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 1rem;
+}
+.modal-card input:focus { outline: none; border-color: var(--jp-gold); }
+.modal-card .actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.join-btn { flex-shrink: 0; }
+
+/* Design-a-Game CTA card */
+.cta-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: linear-gradient(135deg, #131a44 0%, #1a2360 100%);
+}
+.cta-card .cta-text { flex: 1; }
+.cta-card h2 { margin: 0 0 4px; text-transform: none; letter-spacing: 0; font-size: 1.1rem; color: #e8ecff; }
+.cta-card p { margin: 0; }
+.btn.big {
+  padding: 14px 20px;
+  font-size: 1rem;
+  text-decoration: none;
+  white-space: nowrap;
+  border: none;
+  border-radius: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn.big.primary {
+  background: var(--jp-gold);
+  color: #1a1500;
+}
+.btn.big.primary:hover { filter: brightness(1.05); }
+@media (max-width: 500px) {
+  .cta-card { flex-direction: column; align-items: stretch; }
+  .btn.big { text-align: center; }
+}
 
 .create { display: grid; gap: 10px; }
 .create label { display: grid; gap: 4px; }

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JParty — {{ room_name }}</title>
+<link rel="stylesheet" href="/static/css/common.css" />
+<link rel="stylesheet" href="/static/css/room_home.css" />
+</head>
+<body class="room-home" data-room="{{ room_code }}" data-room-name="{{ room_name }}">
+
+<header class="rh-top">
+  <div class="brand">JParty — {{ room_name }}</div>
+  <div class="actions">
+    <a href="/" class="link-btn">← All rooms</a>
+    <a href="/editor" class="link-btn" target="_blank">Design a game ↗</a>
+  </div>
+</header>
+
+<main class="rh-main">
+
+  <section class="blocks">
+
+    <div class="block">
+      <h2>Players</h2>
+      <img src="{{ play_qr }}" alt="Players join QR" class="qr" />
+      <a class="url" href="{{ play_url }}" target="_blank">{{ play_url }}</a>
+    </div>
+
+    <div class="block">
+      <h2>Game Board</h2>
+      <img src="{{ board_qr }}" alt="Board QR" class="qr" />
+      <a class="url" href="{{ board_url }}" target="_blank">{{ board_url }}</a>
+    </div>
+
+    <div class="block">
+      <h2>Host</h2>
+      <img src="{{ host_qr }}" alt="Host QR" class="qr" />
+      <a class="url" href="{{ host_url }}" target="_blank">{{ host_url }}</a>
+    </div>
+
+  </section>
+
+  <section class="roster">
+    <h3>Players in this room <span id="roster_count" class="muted">(0)</span></h3>
+    <ul id="roster_list" class="roster-list">
+      <li class="muted">Nobody has joined yet.</li>
+    </ul>
+  </section>
+
+  <p id="status_bar" class="muted small"></p>
+
+</main>
+
+<script src="/static/js/room_home.js"></script>
+</body>
+</html>
