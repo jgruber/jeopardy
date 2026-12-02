@@ -69,4 +69,27 @@
       a.addEventListener("error", () => { a.dataset.broken = "1"; });
     });
   });
+
+  // Prime every <audio> and the Web Audio context inside a real user gesture.
+  // Browsers only allow the first play() to go through if it started here,
+  // so we mute and play-then-pause each element to unlock them for later.
+  window.unlockAudio = function () {
+    document.querySelectorAll("audio").forEach(a => {
+      const wasMuted = a.muted;
+      a.muted = true;
+      const p = a.play();
+      if (p && p.then) {
+        p.then(() => {
+          a.pause(); a.currentTime = 0; a.muted = wasMuted;
+        }).catch(() => {
+          a.muted = wasMuted;
+        });
+      } else {
+        a.pause(); a.currentTime = 0; a.muted = wasMuted;
+      }
+    });
+    if (ctx && ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+  };
 })();

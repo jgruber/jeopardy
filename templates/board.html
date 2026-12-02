@@ -9,6 +9,14 @@
 </head>
 <body class="board-view">
 
+<!-- One-time gesture to unlock audio. Browsers block audio.play() and the
+     Web Audio AudioContext until the user interacts with the page; the
+     main screen never gets a click otherwise. -->
+<div id="sound_gate" class="sound-gate">
+  <button id="sound_gate_btn">🔊 Click to enable sound</button>
+  <p class="sound-gate-hint">Browsers need a one-time tap on this page before they'll play audio.</p>
+</div>
+
 <!-- Pre-game welcome -->
 <section id="welcome" class="screen">
   <h1 class="brand">JParty</h1>

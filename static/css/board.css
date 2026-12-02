@@ -167,6 +167,40 @@
   font-size: 0.9rem;
 }
 
+/* One-time sound-unlock overlay */
+.sound-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(2, 8, 56, 0.96);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 20px;
+}
+.sound-gate.gone { display: none; }
+#sound_gate_btn {
+  background: var(--jp-gold);
+  color: var(--jp-ink);
+  border: 0;
+  padding: 24px 40px;
+  font-size: clamp(1.4rem, 3vw, 2.4rem);
+  font-family: "Impact", "Arial Black", sans-serif;
+  letter-spacing: 1px;
+  border-radius: 14px;
+  cursor: pointer;
+  box-shadow: 0 10px 0 #7a5a16, 0 14px 30px rgba(0,0,0,0.4);
+}
+#sound_gate_btn:active { transform: translateY(6px); box-shadow: 0 4px 0 #7a5a16; }
+.sound-gate-hint {
+  color: var(--jp-cream);
+  font-size: 0.95rem;
+  text-align: center;
+  max-width: 480px;
+}
+
 /* Time-expired flash: brief red blink without bouncing layout */
 @keyframes clue-flash {
   0%, 100% { background: transparent; }

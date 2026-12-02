@@ -7,6 +7,18 @@
   let ws = null;
   let state = null;
 
+  // One-time sound unlock — browsers block audio until the page gets a user
+  // gesture. Clicking anywhere on the gate counts.
+  const gate = $("sound_gate");
+  if (gate) {
+    const dismiss = () => {
+      if (window.unlockAudio) window.unlockAudio();
+      gate.classList.add("gone");
+    };
+    gate.addEventListener("click", dismiss);
+    gate.addEventListener("touchend", (e) => { e.preventDefault(); dismiss(); });
+  }
+
   function connect() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/ws/board`);
