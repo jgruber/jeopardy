@@ -376,7 +376,7 @@ class Game:
                 self.message = f"{p.name}: correct (+${wager})"
             else:
                 p.score -= wager
-                self.sound = None
+                self.sound = "incorrect"
                 self.message = f"{p.name}: incorrect (-${wager})"
             clue.question.complete = True
             self.active_clue = None
@@ -399,6 +399,7 @@ class Game:
             p.score -= value
             clue.locked_out.add(p.pid)
             clue.answering_pid = None
+            self.sound = "incorrect"
             self.message = f"{p.name}: incorrect (-${value})"
             # Reopen buzzers for the other players on a fresh short window
             # (REBUZZ_TIME), not whatever was left on the clock.
@@ -548,8 +549,10 @@ class Game:
         p.final_judged = correct
         if correct:
             p.score += p.wager
+            self.sound = "rightanswer"
         else:
             p.score -= p.wager
+            self.sound = "incorrect"
 
     def _compute_winners(self) -> None:
         players = self.connected_players()
