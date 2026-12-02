@@ -17,10 +17,11 @@ services:
       JPARTY_HOST: "0.0.0.0"
       JPARTY_PORT: "8000"
       JPARTY_DATA_DIR: "/app/data"
-      # Password for the /admin dashboard. Override this in Portainer's
-      # env editor for production. The default here is unsafe but keeps
-      # the stack usable on first boot.
-      JPARTY_ADMIN_PASSWORD: "jeopardy"
+      # Password for the /admin dashboard. The ${…:-jeopardy} form lets
+      # Portainer's env editor (or a plain shell export) override this
+      # at stack-deploy time; a literal value here would win over the
+      # env editor, so keep it as a placeholder, not a value.
+      JPARTY_ADMIN_PASSWORD: "${JPARTY_ADMIN_PASSWORD:-jeopardy}"
     volumes:
       # Custom games built in the editor + the MCP API key live here;
       # survives container rebuilds. On compute3 this is /data/jparty.
