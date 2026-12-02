@@ -1,5 +1,15 @@
 .player { padding: 0; }
 
+.breadcrumb {
+  display: inline-block;
+  color: var(--muted, #8a93c0);
+  text-decoration: none;
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+  padding: 4px 0;
+}
+.breadcrumb:hover { color: var(--jp-gold, #d69f4c); }
+
 .brand {
   font-family: "Impact", "Arial Black", sans-serif;
   color: var(--jp-gold);

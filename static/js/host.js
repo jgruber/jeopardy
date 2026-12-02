@@ -8,7 +8,12 @@
 
   const ROOM = (document.body.dataset.room || "").toUpperCase();
   const PASS_KEY = `jp_pass__${ROOM}`;
-  let PASSPHRASE = sessionStorage.getItem(PASS_KEY) || "";
+  // The room-home page bakes ?pass= into the Host URL so clicking it
+  // skips the gate in a fresh tab (incognito, phone, whatever) where
+  // there's no sessionStorage yet.
+  const URL_PASS = new URLSearchParams(location.search).get("pass") || "";
+  if (URL_PASS) sessionStorage.setItem(PASS_KEY, URL_PASS);
+  let PASSPHRASE = URL_PASS || sessionStorage.getItem(PASS_KEY) || "";
 
   let ws = null;
   let state = null;
@@ -153,8 +158,16 @@
     $("setup_panel").classList.toggle("hidden", !isWelcome);
     $("restart_btn").hidden = isWelcome;
 
-    const canStart = state.data && state.data.game_id && state.players.some(p => p.connected);
+    const hasGame = Boolean(state.data && state.data.game_id);
+    const connectedCount = state.players.filter(p => p.connected).length;
+    const canStart = hasGame && connectedCount > 0;
     $("start_btn").disabled = !canStart;
+    // Tell the host *why* Start is disabled, not just that it is.
+    const hint = $("start_hint");
+    if (!hint) { /* older template */ }
+    else if (canStart) hint.textContent = "";
+    else if (!hasGame) hint.textContent = "Load a game first.";
+    else hint.textContent = "Waiting for at least one player to join — share the player URL/QR from the room home page.";
 
     renderPlayers();
 

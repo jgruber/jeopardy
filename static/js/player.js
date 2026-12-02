@@ -10,6 +10,21 @@
 
   let pid = sessionStorage.getItem(PID_KEY);
   let token = sessionStorage.getItem(TOK_KEY);
+
+  // If the room-home QR carried ?pass= through, prefill it and hide
+  // the field — the user already proved they know it once, no need
+  // to type it a second time. We still SEND it with /api/join so the
+  // server can validate.
+  const URL_PASS = new URLSearchParams(location.search).get("pass") || "";
+  if (URL_PASS) {
+    const pp = document.getElementById("passphrase");
+    if (pp) {
+      pp.value = URL_PASS;
+      pp.style.display = "none";
+      const lbl = document.querySelector('label[for="passphrase"]');
+      if (lbl) lbl.style.display = "none";
+    }
+  }
   let ws = null;
   let state = null;
   let finalAnswerSubmitted = false;

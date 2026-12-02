@@ -81,7 +81,19 @@ async def _lifespan(app: FastAPI):
 
 
 app = FastAPI(title="JParty-Web (multi-room)", lifespan=_lifespan)
-app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
+class _NoCacheStaticFiles(StaticFiles):
+    """Serve /static/* with Cache-Control: no-cache so edits during
+    development land in the browser on the next reload instead of
+    re-using a stale copy. In production everything is behind a short
+    uptime anyway and the files are small, so the extra revalidation
+    is cheap."""
+    async def get_response(self, path: str, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/static", _NoCacheStaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 app.mount("/mcp", _mcp_gated_app)
 
@@ -198,9 +210,18 @@ async def room_home_page(request: Request):
     room = registry.require(code)
     ip = _local_ip()
     port = request.url.port or 8000
-    play_url = f"http://{ip}:{port}/play?room={code}"
-    board_url = f"http://{ip}:{port}/board?room={code}"
-    host_url = f"http://{ip}:{port}/host?room={code}"
+    # If the caller already proved they know the passphrase (the lobby
+    # passes it along after a successful check), bake it into every URL
+    # and QR code emitted on this page. That way a player who scans the
+    # QR lands on /play with the passphrase already applied, and the
+    # host who clicks the Host URL doesn't have to re-type anything on
+    # the pass-gate (which is what broke incognito testing before).
+    from urllib.parse import quote
+    pass_q = request.query_params.get("pass") or ""
+    suffix = f"&pass={quote(pass_q, safe='')}" if pass_q else ""
+    play_url = f"http://{ip}:{port}/play?room={code}{suffix}"
+    board_url = f"http://{ip}:{port}/board?room={code}{suffix}"
+    host_url = f"http://{ip}:{port}/host?room={code}{suffix}"
     return templates.TemplateResponse(request, "room_home.html", {
         "room_code": code,
         "room_name": room.name,
