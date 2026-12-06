@@ -8,12 +8,14 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Sibling package. See docker-compose.yml → build.additional_contexts.
-# The `-e ../lan-peer-python` in requirements.txt resolves against the
-# pip-install CWD, so the sibling must live at /app/lan-peer-python.
-# Editable installs leave an .egg-link / sys-path entry pointing at the
-# source tree, so the dir has to stay in the final image.
+# Sibling packages. See docker-compose.yml → build.additional_contexts.
+# The `-e ../lan-peer-python` + `-e ../room-client-python` lines in
+# requirements.txt resolve against the pip-install CWD, so the siblings
+# must live at /app/<name>. Editable installs leave an .egg-link /
+# sys-path entry pointing at the source tree, so the dirs must stay in
+# the final image.
 COPY --from=lan-peer-python / /app/lan-peer-python/
+COPY --from=room-client-python / /app/room-client-python/
 
 WORKDIR /app/jeopardy
 

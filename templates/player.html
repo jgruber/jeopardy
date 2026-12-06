@@ -17,13 +17,8 @@
   <div class="join-card">
     <label for="name">Your name</label>
     <input id="name" maxlength="20" placeholder="Your name" />
-    <label for="passphrase">Passphrase</label>
-    <input id="passphrase" name="room-pass" type="password"
-           autocomplete="one-time-code"
-           data-lpignore="true" data-1p-ignore data-bwignore
-           placeholder="Room passphrase" />
     <button id="join_btn">Join</button>
-    <p id="join_status" class="hint"></p>
+    <p id="join_status" class="hint">The room passphrase is captured by the locked-screen overlay if it's missing — no need to type it here.</p>
   </div>
 </section>
 
@@ -55,6 +50,7 @@
 </section>
 
 <script src="/static/js/socket.io.min.js"></script>
+<script src="/room-client/room-client.js"></script>
 <script src="/lan-peer/lan-peer-player.js"></script>
 <script src="/static/js/player.js"></script>
 </body>

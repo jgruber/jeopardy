@@ -35,10 +35,11 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          # Sibling repo fetched by buildx as a named context so the
-          # Dockerfile's `COPY --from=lan-peer-python` works.
+          # Sibling repos fetched by buildx as named contexts so the
+          # Dockerfile's `COPY --from=…` calls work on CI.
           build-contexts: |
             lan-peer-python=https://github.com/jgruber/lan-peer-python.git#main
+            room-client-python=https://github.com/jgruber/room-client-python.git#main
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
