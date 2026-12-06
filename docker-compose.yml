@@ -2,9 +2,13 @@ services:
   jparty:
     # Pre-built container published to GHCR (see .github / `cut a release`
     # in README). Build locally with `docker compose build jparty` if you
-    # want an unpublished copy.
+    # want an unpublished copy. The GHA release workflow needs the same
+    # additional-context setup as this file to build on CI.
     image: ghcr.io/jgruber/jparty:0.1.0
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        lan-peer-python: ../lan-peer-python
     container_name: jparty
     restart: unless-stopped
     # Bridged networking + a mapped port so this stack can run behind a
@@ -32,4 +36,7 @@ services:
     volumes:
       # Custom games built in the editor + the MCP API key live here;
       # survives container rebuilds. On compute3 this is /data/jparty.
+      # Path kept at /app/data (NOT moved under /app/jeopardy/data) so
+      # existing deployments bind-mounting /data/jparty:/app/data keep
+      # working without editing their stack.
       - /data/jparty:/app/data
