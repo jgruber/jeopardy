@@ -56,6 +56,34 @@
     }
   });
 
+  // Socket.IO + lan-peer player. Opened on connect(), torn down on
+  // close(). Null when signaling or lan-peer failed to load — doBuzz()
+  // falls back to the raw WS in that case.
+  let sock = null;
+  let peer = null;
+  function openLanPeer() {
+    if (!window.io || !window.LanPeer) return;
+    if (sock) { try { sock.disconnect(); } catch (_) {} sock = null; peer = null; }
+    const passphrase = (document.getElementById("passphrase") || {}).value || URL_PASS || "";
+    sock = io({
+      auth: { room: ROOM, role: "player", pid, token, passphrase },
+    });
+    peer = LanPeer.player(sock, {
+      mode: "prefer",
+      fallbackEmit: (msg) => {
+        // Prefer socket.io fallback when it's connected; worst case drop
+        // to the raw WS so a buzz still reaches the server.
+        if (sock && sock.connected) sock.emit("player:buzz", msg);
+        else if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+      },
+    });
+  }
+  function closeLanPeer() {
+    if (sock) { try { sock.disconnect(); } catch (_) {} }
+    sock = null;
+    peer = null;
+  }
+
   function connect() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(
@@ -66,6 +94,7 @@
     ws.addEventListener("open", () => {
       $("join").classList.add("hidden");
       $("play").classList.remove("hidden");
+      openLanPeer();
     });
     ws.addEventListener("message", (ev) => {
       let msg; try { msg = JSON.parse(ev.data); } catch { return; }
@@ -82,6 +111,7 @@
       // browser reports as a close without ever having opened).
       const rejected = ev.code === 4401 || ev.code === 4400 || ev.code === 4404 || !openedOnce;
       if (rejected) {
+        closeLanPeer();
         sessionStorage.removeItem(PID_KEY);
         sessionStorage.removeItem(TOK_KEY);
         pid = null; token = null;
@@ -105,7 +135,12 @@
   function doBuzz() {
     if (!state || !state.can_buzz || buzzer.classList.contains("buzzed")) return;
     buzzer.classList.add("buzzed");
-    send({ type: "buzz" });
+    // Preferred path: lan-peer. It'll use the LAN WebRTC data channel to
+    // the board if one is open, else fall back via its fallbackEmit
+    // (socket.io or, worst case, the raw WS). If lan-peer never loaded,
+    // go straight to the raw WS.
+    if (peer) peer.send({ type: "buzz" });
+    else send({ type: "buzz" });
     try { navigator.vibrate && navigator.vibrate(60); } catch {}
   }
   buzzer.addEventListener("pointerdown", (e) => { e.preventDefault(); doBuzz(); });

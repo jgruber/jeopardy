@@ -35,6 +35,26 @@
     ws.addEventListener("close", () => setTimeout(connect, 1000));
   }
 
+  // lan-peer board. The display is the LAN-local race judge: phones
+  // open an RTCPeerConnection to this page, and every buzz that lands
+  // on an opened data channel is forwarded here to the server. If
+  // socket.io or lan-peer failed to load (ad blocker, caching glitch),
+  // the raw-WS buzz path from the phone still works.
+  let sock = null;
+  let peer = null;
+  if (window.io && window.LanPeer) {
+    sock = io({ auth: { room: ROOM, role: "board" } });
+    peer = LanPeer.board(sock);
+    peer.on("message", (fromSocketId, obj, meta) => {
+      if (obj && obj.type === "buzz") {
+        sock.emit("peer:buzzForward", {
+          fromSocketId,
+          receivedAt: meta && meta.wallAt,
+        });
+      }
+    });
+  }
+
   function render() {
     const inWelcome = state.state === "welcome";
     $("welcome").classList.toggle("hidden", !inWelcome);

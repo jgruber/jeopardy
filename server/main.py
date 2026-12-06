@@ -126,20 +126,34 @@ registry = RoomRegistry()
 sio = socketio.AsyncServer(
     async_mode="asgi",
     cors_allowed_origins="*",
-    # Keep the client bundle choice to the browser; just serve the wire.
+    # The client bundle is served from /static/js/socket.io.min.js
+    # (pinned locally for LAN-only play), so we don't need the auto-
+    # serve path.
     serve_client=False,
 )
 
 _sid_to_room: dict[str, str] = {}
+# role is 'board' | 'host' | 'player'; only the board may forward
+# WebRTC-received buzzes via peer:buzzForward.
+_sid_to_role: dict[str, str] = {}
+# pid for role='player', so we can convert a forwarded WebRTC buzz
+# ({fromSocketId: <player sid>}) into the game's internal pid.
+_sid_to_pid: dict[str, str] = {}
 
 
 @sio.event
 async def connect(sid, environ, auth):
     """Attach a socket.io client to its game room.
 
-    The browser sends ``{room, passphrase, role}`` in the connection
-    auth payload. Spectator board sockets (role=='board') don't need a
-    passphrase — same rule as the existing /ws/board endpoint.
+    The browser sends ``{room, role, passphrase?, pid?, token?}`` in the
+    connection auth payload.
+
+    * ``role='board'`` (the TV display) is anonymous — no passphrase,
+      no pid — same policy as the existing /ws/board HTTP endpoint.
+    * ``role='player'`` must supply pid+token matching a player that
+      was already registered via POST /api/join. The passphrase has
+      already been checked at join time, so we don't re-check here.
+    * ``role='host'`` must supply the room passphrase.
     """
     auth = auth or {}
     code = sanitize_code(auth.get("room") or DEFAULT_ROOM_CODE) or DEFAULT_ROOM_CODE
@@ -147,24 +161,91 @@ async def connect(sid, environ, auth):
     if room is None:
         raise socketio.exceptions.ConnectionRefusedError("room_not_found")
     role = str(auth.get("role") or "board")
-    if role != "board":
+    if role == "player":
+        pid = str(auth.get("pid") or "")
+        token = str(auth.get("token") or "")
+        if not pid or not token:
+            raise socketio.exceptions.ConnectionRefusedError("pid_token_required")
+        p = room.game.get_player(pid)
+        if p is None or p.token != token:
+            raise socketio.exceptions.ConnectionRefusedError("bad_pid_or_token")
+        _sid_to_pid[sid] = pid
+    elif role != "board":
         supplied = str(auth.get("passphrase") or "")
         if supplied != room.passphrase:
             raise socketio.exceptions.ConnectionRefusedError("passphrase_required")
     await sio.enter_room(sid, code)
     _sid_to_room[sid] = code
+    _sid_to_role[sid] = role
 
 
 _lanpeer = mount_socketio(sio, room_of=lambda s: _sid_to_room.get(s))
 
 
+@sio.on("peer:buzzForward")
+async def on_peer_buzz_forward(sid, msg):
+    """Board forwards a WebRTC-received buzz to the server.
+
+    The board is the authoritative race judge: by the time this event
+    arrives, the board has already decided which player buzzed first
+    and in what order. The server just converts the forwarded sid to
+    an internal pid and funnels into the same ``room.game.buzz(pid)``
+    call the raw-WS path uses, so game-state effects are identical.
+    Only board sockets are trusted — a player cannot forward for
+    another player.
+    """
+    if _sid_to_role.get(sid) != "board":
+        return
+    room_code = _sid_to_room.get(sid)
+    if not room_code:
+        return
+    room = registry.get(room_code)
+    if room is None:
+        return
+    from_sid = (msg or {}).get("fromSocketId")
+    pid = _sid_to_pid.get(from_sid) if from_sid else None
+    if not pid or room.game.get_player(pid) is None:
+        return
+    try:
+        await room.game.buzz(pid)
+    except ValueError:
+        return
+    await _make_broadcaster(room)()
+
+
+@sio.on("player:buzz")
+async def on_player_buzz(sid, _msg=None):
+    """Socket.IO-fallback buzz from a player whose WebRTC data channel
+    never came up (AP client isolation, mobile data instead of LAN,
+    etc.). The lan-peer client calls this via its ``fallbackEmit``
+    hook; race ordering degrades to server-arrival order, same as the
+    existing raw-WS buzz path."""
+    if _sid_to_role.get(sid) != "player":
+        return
+    pid = _sid_to_pid.get(sid)
+    if not pid:
+        return
+    room_code = _sid_to_room.get(sid)
+    if not room_code:
+        return
+    room = registry.get(room_code)
+    if room is None:
+        return
+    try:
+        await room.game.buzz(pid)
+    except ValueError:
+        return
+    await _make_broadcaster(room)()
+
+
 @sio.event
 async def disconnect(sid):
-    # Let lan-peer unregister any board role for this socket (fires
-    # boardGone to the room) before we drop the room mapping, otherwise
-    # its ``room_of`` would return None and the event wouldn't go out.
+    # Order matters: lan-peer reads the room via room_of before we clear
+    # the mapping, so boardGone can still be delivered.
     await _lanpeer.on_disconnect(sid)
     _sid_to_room.pop(sid, None)
+    _sid_to_role.pop(sid, None)
+    _sid_to_pid.pop(sid, None)
 
 
 # Serve the lan-peer browser JS at the same URL as the Node sibling so
