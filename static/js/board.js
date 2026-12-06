@@ -1,13 +1,24 @@
 // Main-display controller: read-only view of the board and clue.
 // Shows the current clue text but NEVER the answer, and NEVER host controls.
+//
+// Protocol: one Socket.IO connection, joined via the shared room-client
+// contract (role=board, no passphrase). Receives `state` events; forwards
+// LAN-peer buzzes to the server as the authoritative race judge.
 
 (function () {
   const $ = (id) => document.getElementById(id);
 
-  // Room is pulled from the page body data attribute (server-provided).
-  const ROOM = (document.body.dataset.room || "").toUpperCase();
+  // room-client bootstrap — attaches a singleton at window.JP, resolves
+  // the room code from ?room=/localStorage, and owns the (never-used
+  // on board, but present for consistency) passphrase storage.
+  const JP = RoomClient.create({
+    globalName:    'JP',
+    storagePrefix: 'jp:pass:',
+    defaultRoom:   'STUDIOB',
+    accent:        '#fcbf49',
+  });
+  const ROOM = JP.room;
 
-  let ws = null;
   let state = null;
 
   // One-time sound unlock — browsers block audio until the page gets a user
@@ -22,28 +33,39 @@
     gate.addEventListener("touchend", (e) => { e.preventDefault(); dismiss(); });
   }
 
-  function connect() {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws/board?room=${encodeURIComponent(ROOM)}`);
-    ws.addEventListener("message", (ev) => {
-      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
-      if (msg.type === "state") {
-        state = msg.snapshot;
-        render();
+  // Single socket for game protocol + lan-peer signaling.
+  const sock = io();
+  JP.socket = sock;
+
+  sock.on("connect", () => {
+    sock.emit("join", { code: ROOM, role: "board" }, (reply) => {
+      if (reply && reply.ok === false) {
+        if (reply.error === "room_not_found") {
+          alert('Room "' + ROOM + '" does not exist. Create it from the home page.');
+          window.location.href = "/";
+        } else {
+          console.warn("[board] join refused:", reply.error);
+        }
       }
     });
-    ws.addEventListener("close", () => setTimeout(connect, 1000));
-  }
+  });
+  sock.on("state", (msg) => {
+    if (!msg || !msg.snapshot) return;
+    state = msg.snapshot;
+    render();
+  });
+  sock.on("room_deleted", () => {
+    alert('Room "' + ROOM + '" was deleted.');
+    window.location.href = "/";
+  });
 
   // lan-peer board. The display is the LAN-local race judge: phones
   // open an RTCPeerConnection to this page, and every buzz that lands
   // on an opened data channel is forwarded here to the server. If
-  // socket.io or lan-peer failed to load (ad blocker, caching glitch),
-  // the raw-WS buzz path from the phone still works.
-  let sock = null;
+  // lan-peer failed to load (ad blocker, caching glitch), the server's
+  // Socket.IO buzz fallback from the phone still works.
   let peer = null;
-  if (window.io && window.LanPeer) {
-    sock = io({ auth: { room: ROOM, role: "board" } });
+  if (window.LanPeer) {
     peer = LanPeer.board(sock);
     peer.on("message", (fromSocketId, obj, meta) => {
       if (obj && obj.type === "buzz") {
@@ -222,6 +244,4 @@
       .replaceAll("&","&amp;").replaceAll("<","&lt;")
       .replaceAll(">","&gt;").replaceAll('"',"&quot;");
   }
-
-  connect();
 })();

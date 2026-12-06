@@ -1,9 +1,21 @@
 // Player (phone) controller.
+//
+// Protocol: Socket.IO + room-client. The passphrase is owned by
+// room-client (localStorage), so the join form only asks for a name.
+// On a successful `join` the server returns {pid, token, name} which
+// we stash in sessionStorage so a refresh reconnects transparently.
 
 (function () {
   const $ = (id) => document.getElementById(id);
 
-  const ROOM = (document.body.dataset.room || "").toUpperCase();
+  const JP = RoomClient.create({
+    globalName:    'JP',
+    storagePrefix: 'jp:pass:',
+    defaultRoom:   'STUDIOB',
+    accent:        '#fcbf49',
+  });
+  const ROOM = JP.room;
+
   const PID_KEY = `jp_pid__${ROOM}`;
   const TOK_KEY = `jp_token__${ROOM}`;
   const NAME_KEY = `jp_name__${ROOM}`;
@@ -11,122 +23,116 @@
   let pid = sessionStorage.getItem(PID_KEY);
   let token = sessionStorage.getItem(TOK_KEY);
 
-  // If the room-home QR carried ?pass= through, prefill it and hide
-  // the field — the user already proved they know it once, no need
-  // to type it a second time. We still SEND it with /api/join so the
-  // server can validate.
-  const URL_PASS = new URLSearchParams(location.search).get("pass") || "";
-  if (URL_PASS) {
-    const pp = document.getElementById("passphrase");
-    if (pp) {
-      pp.value = URL_PASS;
-      pp.style.display = "none";
-      const lbl = document.querySelector('label[for="passphrase"]');
-      if (lbl) lbl.style.display = "none";
-    }
-  }
-  let ws = null;
   let state = null;
   let finalAnswerSubmitted = false;
   let wagerLockedState = null;
+  let joined = false;
 
-  $("join_btn").addEventListener("click", async () => {
-    const name = $("name").value.trim();
-    const passphrase = $("passphrase").value;
-    if (!name) { $("join_status").textContent = "Enter a name first"; return; }
-    if (!passphrase) { $("join_status").textContent = "Enter the room passphrase"; return; }
-    $("join_btn").disabled = true;
-    $("join_status").textContent = "Joining…";
-    try {
-      const r = await fetch("/api/join", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ room: ROOM, name, passphrase }),
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.detail || "join failed");
-      pid = j.pid; token = j.token;
-      sessionStorage.setItem(PID_KEY, pid);
-      sessionStorage.setItem(TOK_KEY, token);
-      sessionStorage.setItem(NAME_KEY, j.name);
-      connect();
-    } catch (e) {
-      $("join_status").textContent = "Error: " + e.message;
-      $("join_btn").disabled = false;
+  // Single socket for both game protocol and lan-peer signaling.
+  const sock = io();
+  JP.socket = sock;
+  let peer = null;
+
+  sock.on("connect", () => {
+    if (pid && token) {
+      // Session on hand — reconnect without the join form.
+      doJoin({ code: ROOM, role: "player", pid, token });
+    }
+    // Otherwise wait for the join form submit.
+  });
+
+  sock.on("state", (msg) => {
+    if (!msg || !msg.snapshot) return;
+    state = msg.snapshot;
+    render();
+  });
+
+  sock.on("error", (msg) => {
+    if (msg && msg.message) {
+      // Non-fatal — surface in the status strip so the player sees
+      // "Wager too high" / "Already buzzed" etc.
+      setStatus("⚠ " + msg.message);
     }
   });
 
-  // Socket.IO + lan-peer player. Opened on connect(), torn down on
-  // close(). Null when signaling or lan-peer failed to load — doBuzz()
-  // falls back to the raw WS in that case.
-  let sock = null;
-  let peer = null;
-  function openLanPeer() {
-    if (!window.io || !window.LanPeer) return;
-    if (sock) { try { sock.disconnect(); } catch (_) {} sock = null; peer = null; }
-    const passphrase = (document.getElementById("passphrase") || {}).value || URL_PASS || "";
-    sock = io({
-      auth: { room: ROOM, role: "player", pid, token, passphrase },
-    });
-    peer = LanPeer.player(sock, {
-      mode: "prefer",
-      fallbackEmit: (msg) => {
-        // Prefer socket.io fallback when it's connected; worst case drop
-        // to the raw WS so a buzz still reaches the server.
-        if (sock && sock.connected) sock.emit("player:buzz", msg);
-        else if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
-      },
-    });
-  }
-  function closeLanPeer() {
-    if (sock) { try { sock.disconnect(); } catch (_) {} }
-    sock = null;
-    peer = null;
-  }
+  sock.on("room_deleted", () => {
+    alert('Room "' + ROOM + '" was deleted.');
+    window.location.href = "/";
+  });
 
-  function connect() {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(
-      `${proto}://${location.host}/ws/player` +
-      `?room=${encodeURIComponent(ROOM)}` +
-      `&pid=${encodeURIComponent(pid)}&token=${encodeURIComponent(token)}`
-    );
-    ws.addEventListener("open", () => {
+  function doJoin(payload) {
+    sock.emit("join", payload, (reply) => {
+      if (reply && reply.ok === false) {
+        if (reply.error === "passphrase_required") {
+          JP.setPassphrase("");
+          JP.showLockedScreen("Wrong passphrase. Try again.");
+        } else if (reply.error === "room_not_found") {
+          alert('Room "' + ROOM + '" does not exist.');
+          window.location.href = "/";
+        } else if (reply.error === "bad_pid_or_token") {
+          // Session expired; clear and show the name form.
+          sessionStorage.removeItem(PID_KEY);
+          sessionStorage.removeItem(TOK_KEY);
+          pid = null; token = null;
+          joined = false;
+          $("play").classList.add("hidden");
+          $("join").classList.remove("hidden");
+          $("join_btn").disabled = false;
+          $("join_status").textContent = "Session expired — rejoin";
+        } else {
+          $("join_status").textContent = "Error: " + reply.error;
+          $("join_btn").disabled = false;
+        }
+        return;
+      }
+      // Success.
+      pid = reply.pid;
+      token = reply.token;
+      sessionStorage.setItem(PID_KEY, pid);
+      sessionStorage.setItem(TOK_KEY, token);
+      sessionStorage.setItem(NAME_KEY, reply.name);
+      joined = true;
       $("join").classList.add("hidden");
       $("play").classList.remove("hidden");
       openLanPeer();
     });
-    ws.addEventListener("message", (ev) => {
-      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
-      if (msg.type === "state") {
-        state = msg.snapshot;
-        render();
-      }
-    });
-    let openedOnce = false;
-    ws.addEventListener("open", () => { openedOnce = true; });
-    ws.addEventListener("close", (ev) => {
-      // Fresh join dialog whenever the server rejects the session, whether
-      // via our 4400/4401 codes or an HTTP 403 handshake failure (which the
-      // browser reports as a close without ever having opened).
-      const rejected = ev.code === 4401 || ev.code === 4400 || ev.code === 4404 || !openedOnce;
-      if (rejected) {
-        closeLanPeer();
-        sessionStorage.removeItem(PID_KEY);
-        sessionStorage.removeItem(TOK_KEY);
-        pid = null; token = null;
-        $("play").classList.add("hidden");
-        $("join").classList.remove("hidden");
-        $("join_btn").disabled = false;
-        $("join_status").textContent = "Session expired — rejoin";
-        return;
-      }
-      setStatus("Reconnecting…");
-      setTimeout(connect, 1000);
+  }
+
+  $("join_btn").addEventListener("click", () => {
+    const name = $("name").value.trim();
+    if (!name) { $("join_status").textContent = "Enter a name first"; return; }
+    if (!JP.getPassphrase()) {
+      // No passphrase in storage (fresh browser, no QR) — show the
+      // locked-screen rather than failing silently. The overlay
+      // reloads the page on submit, at which point getPassphrase()
+      // is populated and the user clicks Join again.
+      JP.showLockedScreen("Enter the room passphrase to join.");
+      return;
+    }
+    $("join_btn").disabled = true;
+    $("join_status").textContent = "Joining…";
+    doJoin({ code: ROOM, role: "player", name, passphrase: JP.getPassphrase() });
+  });
+
+  // lan-peer player. Opened once we've been assigned a pid+token so
+  // the server can map peer:buzzForward's fromSocketId back to a pid.
+  function openLanPeer() {
+    if (!window.LanPeer || peer) return;
+    peer = LanPeer.player(sock, {
+      mode: "prefer",
+      fallbackEmit: (msg) => {
+        // Prefer the game socket; worst case, nothing (the raw-WS
+        // fallback this code used to have is gone now).
+        if (msg && msg.type === "buzz" && sock && sock.connected) {
+          sock.emit("player:buzz", {});
+        }
+      },
     });
   }
 
-  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+  function send(event, data) {
+    if (sock && sock.connected) sock.emit(event, data || {});
+  }
 
   function setStatus(txt) { $("status").textContent = txt || ""; }
 
@@ -137,10 +143,10 @@
     buzzer.classList.add("buzzed");
     // Preferred path: lan-peer. It'll use the LAN WebRTC data channel to
     // the board if one is open, else fall back via its fallbackEmit
-    // (socket.io or, worst case, the raw WS). If lan-peer never loaded,
-    // go straight to the raw WS.
+    // (player:buzz Socket.IO event). If lan-peer never loaded, go
+    // straight to Socket.IO.
     if (peer) peer.send({ type: "buzz" });
-    else send({ type: "buzz" });
+    else send("player:buzz", {});
     try { navigator.vibrate && navigator.vibrate(60); } catch {}
   }
   buzzer.addEventListener("pointerdown", (e) => { e.preventDefault(); doBuzz(); });
@@ -152,9 +158,9 @@
     const val = parseInt($("wager_input").value || "0", 10);
     if (!state) return;
     if (state.state === "dd_wager") {
-      send({ type: "dd_wager", wager: val });
+      send("player:dd_wager", { wager: val });
     } else if (state.state === "final_category") {
-      send({ type: "final_wager", wager: val });
+      send("player:final_wager", { wager: val });
       wagerLockedState = "final_category";
     }
   });
@@ -162,7 +168,7 @@
   let finalAnswerTimer = null;
   function pushFinalAnswer() {
     const v = $("final_answer_input").value || "";
-    send({ type: "final_answer", answer: v });
+    send("player:final_answer", { answer: v });
   }
   $("final_answer_input").addEventListener("input", () => {
     clearTimeout(finalAnswerTimer);
@@ -175,11 +181,8 @@
     $("final_answer_submit").textContent = "Submitted";
   });
 
-  // Try reconnecting if we have a session already.
-  if (pid && token) {
-    $("name").value = sessionStorage.getItem(NAME_KEY) || "";
-    connect();
-  }
+  // Prefill the name input from the last successful join.
+  $("name").value = sessionStorage.getItem(NAME_KEY) || "";
 
   function render() {
     $("my_name").textContent = state.name;

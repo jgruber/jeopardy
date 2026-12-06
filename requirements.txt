@@ -11,4 +11,7 @@ python-socketio>=5.11
 # with the Node game family. Browser JS is served from the package's
 # /browser dir; game pages load it at /lan-peer/lan-peer-*.js.
 -e ../lan-peer-python
+# Shared room-client (join + passphrase contract) shared with every
+# Node game. Browser JS from this package is served at /room-client/.
+-e ../room-client-python
 

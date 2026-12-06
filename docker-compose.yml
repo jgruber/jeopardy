@@ -9,6 +9,7 @@ services:
       context: .
       additional_contexts:
         lan-peer-python: ../lan-peer-python
+        room-client-python: ../room-client-python
     container_name: jparty
     restart: unless-stopped
     # Bridged networking + a mapped port so this stack can run behind a

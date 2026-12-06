@@ -2,8 +2,11 @@
 
 Each room owns:
   * its own Game instance (no shared state)
-  * its own set of host / board / player WebSocket connections
   * a display name and a passphrase that host + player must present
+
+Socket fan-out is handled at the Socket.IO layer (see main._emit_state);
+the Room dataclass itself carries no connection bookkeeping now that
+the game protocol rides Socket.IO rooms.
 
 Boots with one always-available default room (code STUDIOB, name "Studio B",
 passphrase "jeopardy"). Everything else is created on demand via the
@@ -12,13 +15,10 @@ HTTP /api/rooms endpoints.
 
 from __future__ import annotations
 
-import json
 import re
 import time
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable, Optional
-
-from fastapi import WebSocket
 
 from .game import Game
 
@@ -26,8 +26,9 @@ DEFAULT_ROOM_CODE = "STUDIOB"
 DEFAULT_ROOM_NAME = "Studio B"
 DEFAULT_ROOM_PASSPHRASE = "jeopardy"
 
-# Rooms idle for longer than this (seconds) with no connected sockets are
-# garbage-collected. Default room is protected.
+# Rooms idle for longer than this (seconds) are candidates for GC when
+# the operator chooses to run it. gc_idle() needs a socket-count resolver
+# because rooms.py no longer knows about Socket.IO.
 IDLE_TTL_SECONDS = 60 * 60 * 24  # 24 hours
 
 _CODE_RE = re.compile(r"[^A-Z0-9-]")
@@ -40,81 +41,12 @@ def sanitize_code(raw: str) -> str:
     return s[:24]
 
 
-class RoomConnections:
-    """Per-room socket registry (what used to be module-global)."""
-
-    def __init__(self) -> None:
-        self.host_sockets: set[WebSocket] = set()
-        self.board_sockets: set[WebSocket] = set()
-        # pid -> set of sockets (multiple tabs for the same player)
-        self.player_sockets: dict[str, set[WebSocket]] = {}
-
-    def add_host(self, ws: WebSocket) -> None:
-        self.host_sockets.add(ws)
-
-    def remove_host(self, ws: WebSocket) -> None:
-        self.host_sockets.discard(ws)
-
-    def add_board(self, ws: WebSocket) -> None:
-        self.board_sockets.add(ws)
-
-    def remove_board(self, ws: WebSocket) -> None:
-        self.board_sockets.discard(ws)
-
-    def add_player(self, pid: str, ws: WebSocket) -> None:
-        self.player_sockets.setdefault(pid, set()).add(ws)
-
-    def remove_player(self, pid: str, ws: WebSocket) -> None:
-        if pid in self.player_sockets:
-            self.player_sockets[pid].discard(ws)
-            if not self.player_sockets[pid]:
-                self.player_sockets.pop(pid, None)
-
-    def socket_count(self) -> int:
-        return (
-            len(self.host_sockets)
-            + len(self.board_sockets)
-            + sum(len(s) for s in self.player_sockets.values())
-        )
-
-    async def _send_many(self, bucket: set[WebSocket], payload: str) -> None:
-        dead = []
-        for ws in list(bucket):
-            try:
-                await ws.send_text(payload)
-            except Exception:
-                dead.append(ws)
-        for d in dead:
-            bucket.discard(d)
-
-    async def send_to_host(self, msg: dict) -> None:
-        await self._send_many(self.host_sockets, json.dumps(msg))
-
-    async def send_to_board(self, msg: dict) -> None:
-        await self._send_many(self.board_sockets, json.dumps(msg))
-
-    async def send_to_player(self, pid: str, msg: dict) -> None:
-        sockets = self.player_sockets.get(pid)
-        if not sockets:
-            return
-        payload = json.dumps(msg)
-        dead = []
-        for ws in list(sockets):
-            try:
-                await ws.send_text(payload)
-            except Exception:
-                dead.append(ws)
-        for d in dead:
-            sockets.discard(d)
-
-
 @dataclass
 class Room:
     code: str
     name: str
     passphrase: str
     game: Game = field(init=False)
-    connections: RoomConnections = field(default_factory=RoomConnections)
     created: float = field(default_factory=time.time)
     last_activity: float = field(default_factory=time.time)
 
@@ -183,17 +115,21 @@ class RoomRegistry:
             raise ValueError("cannot delete the default room")
         return self._rooms.pop(code, None)
 
-    def gc_idle(self) -> list[str]:
+    def gc_idle(self, socket_count: Callable[[str], int]) -> list[str]:
         """Drop rooms with no sockets that have been quiet for IDLE_TTL_SECONDS.
 
-        Default room is preserved. Returns the list of codes dropped.
+        Default room is preserved. `socket_count(code)` is injected by
+        the caller (main.py owns the Socket.IO sid-tracking), so this
+        module doesn't depend on Socket.IO.
+
+        Returns the list of codes dropped.
         """
         now = time.time()
         gone: list[str] = []
         for code, room in list(self._rooms.items()):
             if code == DEFAULT_ROOM_CODE:
                 continue
-            if room.connections.socket_count() == 0 \
+            if socket_count(code) == 0 \
                     and now - room.last_activity > IDLE_TTL_SECONDS:
                 self._rooms.pop(code)
                 gone.append(code)

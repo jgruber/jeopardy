@@ -2,61 +2,80 @@
 // The board page (/) is read-only; this page (/host) is what the human
 // running the game uses: load a game, pick clues, see answers, judge
 // right/wrong, adjust scores.
+//
+// Protocol: Socket.IO + room-client. The passphrase lives in
+// localStorage (room-client's locked-screen overlay captures it if the
+// server returns passphrase_required). Every host action is an
+// `host:*` Socket.IO event; state updates arrive via `state`.
 
 (function () {
   const $ = (id) => document.getElementById(id);
 
-  const ROOM = (document.body.dataset.room || "").toUpperCase();
-  const PASS_KEY = `jp_pass__${ROOM}`;
-  // The room-home page bakes ?pass= into the Host URL so clicking it
-  // skips the gate in a fresh tab (incognito, phone, whatever) where
-  // there's no sessionStorage yet.
-  const URL_PASS = new URLSearchParams(location.search).get("pass") || "";
-  if (URL_PASS) sessionStorage.setItem(PASS_KEY, URL_PASS);
-  let PASSPHRASE = URL_PASS || sessionStorage.getItem(PASS_KEY) || "";
+  // room-client bootstrap. absorbPassphraseFromUrl() runs here and
+  // stores any ?pass= it finds in localStorage before we open the
+  // socket, so the join below already has the right passphrase.
+  const JP = RoomClient.create({
+    globalName:    'JP',
+    storagePrefix: 'jp:pass:',
+    defaultRoom:   'STUDIOB',
+    accent:        '#fcbf49',
+  });
+  const ROOM = JP.room;
 
-  let ws = null;
   let state = null;
+  const sock = io();
+  JP.socket = sock;
 
-  function connect() {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(
-      `${proto}://${location.host}/ws/host` +
-      `?room=${encodeURIComponent(ROOM)}&passphrase=${encodeURIComponent(PASSPHRASE)}`
-    );
-    ws.addEventListener("message", (ev) => {
-      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
-      if (msg.type === "state") { state = msg.snapshot; render(); }
-      else if (msg.type === "error") { $("message_bar").textContent = "⚠ " + msg.message; }
-    });
-    ws.addEventListener("close", (ev) => {
-      if (ev.code === 4403) {
-        // Wrong passphrase — re-gate
-        sessionStorage.removeItem(PASS_KEY);
-        PASSPHRASE = "";
-        $("pass_gate").classList.remove("gone");
-        $("pass_status").textContent = "Wrong passphrase.";
-        return;
+  function openSocketAndJoin() {
+    sock.emit("join", {
+      code: ROOM,
+      role: "host",
+      passphrase: JP.getPassphrase(),
+    }, (reply) => {
+      if (reply && reply.ok === false) {
+        if (reply.error === "passphrase_required") {
+          JP.setPassphrase("");
+          JP.showLockedScreen("Wrong passphrase. Try again.");
+        } else if (reply.error === "room_not_found") {
+          alert('Room "' + ROOM + '" does not exist. Create it from the home page.');
+          window.location.href = "/";
+        } else {
+          $("message_bar").textContent = "⚠ join refused: " + reply.error;
+        }
+      } else {
+        // Join accepted — hide any prior gate.
+        const gate = $("pass_gate");
+        if (gate) gate.classList.add("gone");
       }
-      if (ev.code === 4404) {
-        $("pass_status").textContent = "Room no longer exists.";
-        return;
-      }
-      setTimeout(connect, 1000);
     });
   }
-  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
-  function withAuth(body) {
-    return Object.assign({ room: ROOM, passphrase: PASSPHRASE }, body || {});
-  }
+
+  sock.on("connect", openSocketAndJoin);
+
+  sock.on("state", (msg) => {
+    if (!msg || !msg.snapshot) return;
+    state = msg.snapshot;
+    render();
+  });
+
+  sock.on("error", (msg) => {
+    $("message_bar").textContent = "⚠ " + (msg && msg.message ? msg.message : "error");
+  });
+
+  sock.on("room_deleted", () => {
+    alert('Room "' + ROOM + '" was deleted.');
+    window.location.href = "/";
+  });
+
+  function send(event, data) { sock.emit(event, data || {}); }
 
   // Game loading
-  $("load_btn").addEventListener("click", async () => loadGame({ game_id: $("game_id").value }));
-  $("random_btn").addEventListener("click", async () => loadGame({ random: true }));
-  $("load_custom_btn").addEventListener("click", async () => {
+  $("load_btn").addEventListener("click", () => send("host:load_game", { game_id: $("game_id").value }));
+  $("random_btn").addEventListener("click", () => send("host:load_game", { random: true }));
+  $("load_custom_btn").addEventListener("click", () => {
     const id = $("custom_game_select").value;
     if (!id) return;
-    loadGame({ game_id: id });
+    send("host:load_game", { game_id: id });
   });
   $("custom_game_select").addEventListener("change", () => {
     $("load_custom_btn").disabled = !$("custom_game_select").value;
@@ -90,21 +109,7 @@
     } catch { /* non-fatal */ }
   }
   refreshCustomGames();
-  async function loadGame(payload) {
-    $("load_status").textContent = "Loading…";
-    try {
-      const r = await fetch("/api/load_game", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(withAuth(payload)),
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.detail || "load failed");
-      $("load_status").textContent = "Loaded.";
-      renderGameMeta(j.data);
-    } catch (e) {
-      $("load_status").textContent = "Error: " + e.message;
-    }
-  }
+
   function renderGameMeta(d) {
     const box = $("game_meta");
     box.classList.remove("hidden");
@@ -119,16 +124,8 @@
       ${unrev}`;
   }
 
-  $("start_btn").addEventListener("click", async () => {
-    const r = await fetch("/api/start", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(withAuth()),
-    });
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      $("message_bar").textContent = "Can't start: " + (j.detail || "unknown");
-    }
-  });
+  $("start_btn").addEventListener("click", () => send("host:start_game"));
+
   // Styled confirmation modal shared by End game + Restart.
   // Returns a promise that resolves to true (ok) or false (cancel).
   function confirmModal({ title, body, okLabel = "Confirm", danger = true }) {
@@ -170,7 +167,7 @@
       body: "Scores reset to 0 and the board resets to full. The loaded game stays loaded, so Start will reroll Daily Doubles and begin again.",
       okLabel: "Restart",
     });
-    if (ok) send({ type: "restart" });
+    if (ok) send("host:restart");
   });
   $("end_btn").addEventListener("click", async () => {
     const ok = await confirmModal({
@@ -178,7 +175,7 @@
       body: "Current scores freeze, the winner is computed from the leaderboard, and everyone jumps to the end screen. Use Restart afterwards to play again.",
       okLabel: "End game",
     });
-    if (ok) send({ type: "end_game" });
+    if (ok) send("host:end_game");
   });
 
   // Keyboard shortcuts
@@ -186,12 +183,15 @@
     if (!state) return;
     if (document.activeElement &&
         ["INPUT","TEXTAREA"].includes(document.activeElement.tagName)) return;
-    if (e.code === "Space") { e.preventDefault(); send({ type: "advance" }); }
-    else if (e.code === "ArrowLeft") { e.preventDefault(); send({ type: "correct" }); }
-    else if (e.code === "ArrowRight") { e.preventDefault(); send({ type: "incorrect" }); }
+    if (e.code === "Space") { e.preventDefault(); send("host:advance"); }
+    else if (e.code === "ArrowLeft") { e.preventDefault(); send("host:correct"); }
+    else if (e.code === "ArrowRight") { e.preventDefault(); send("host:incorrect"); }
   });
 
   function render() {
+    // Keep game_meta populated on reconnect.
+    if (state.data && state.data.game_id) renderGameMeta(state.data);
+
     // Round chip + message (message_bar is also used for transient errors)
     const chip = $("round_chip");
     if (state.state === "welcome") chip.textContent = "Setup";
@@ -258,7 +258,7 @@
         } else {
           d.className = "pcell val";
           d.textContent = "$" + q.value;
-          d.addEventListener("click", () => send({ type: "pick_clue", col, row }));
+          d.addEventListener("click", () => send("host:pick_clue", { col, row }));
         }
         el.appendChild(d);
       }
@@ -303,15 +303,15 @@
       addBtn(ctrl, "Waiting for wager on phone", "btn-waiting", () => {}, true);
     } else if (ac.question.dd && state.state === "clue") {
       // Daily Double clue reading — no buzzing, host adjudicates directly
-      addBtn(ctrl, "✓ Correct", "btn-correct", () => send({ type: "correct" }));
-      addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send({ type: "incorrect" }));
+      addBtn(ctrl, "✓ Correct", "btn-correct", () => send("host:correct"));
+      addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send("host:incorrect"));
     } else if (state.state === "clue") {
-      addBtn(ctrl, "Mark all stumped", "btn-advance", () => send({ type: "advance" }));
+      addBtn(ctrl, "Mark all stumped", "btn-advance", () => send("host:advance"));
     } else if (state.state === "answering" && ac.answering_pid) {
-      addBtn(ctrl, "✓ Correct", "btn-correct", () => send({ type: "correct" }));
-      addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send({ type: "incorrect" }));
+      addBtn(ctrl, "✓ Correct", "btn-correct", () => send("host:correct"));
+      addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send("host:incorrect"));
     } else if (state.state === "answering") {
-      addBtn(ctrl, "Next clue", "btn-advance", () => send({ type: "advance" }));
+      addBtn(ctrl, "Next clue", "btn-advance", () => send("host:advance"));
     }
   }
 
@@ -333,14 +333,14 @@
           ? "Waiting on wagers: " + waiting.map(p => esc(p.name)).join(", ")
           : "All wagers in."}</div>`;
       if (!waiting.length)
-        addBtn(ctrl, "Reveal clue", "btn-advance", () => send({ type: "advance" }));
+        addBtn(ctrl, "Reveal clue", "btn-advance", () => send("host:advance"));
     } else if (state.state === "final_clue") {
       label.textContent = "Final Jeopardy — answering";
       det.innerHTML = `
         <div><strong>Clue:</strong> ${esc(q.text)}</div>
         <div><strong>Answer:</strong> ${esc(q.answer)}</div>
         <div>Players typing answers on their phones…</div>`;
-      addBtn(ctrl, "Lock & judge", "btn-advance", () => send({ type: "advance" }));
+      addBtn(ctrl, "Lock & judge", "btn-advance", () => send("host:advance"));
     } else if (state.state === "final_judge") {
       label.textContent = "Final Jeopardy — judging";
       const cards = state.players.filter(p => p.connected).map(p => {
@@ -361,15 +361,15 @@
         <div><strong>Clue:</strong> ${esc(q.text)}</div>
         <div><strong>Answer:</strong> ${esc(q.answer)}</div>
         <div class="final-grid">${cards}</div>`;
-      addBtn(ctrl, "✓ Correct", "btn-correct", () => send({ type: "correct" }));
-      addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send({ type: "incorrect" }));
-      addBtn(ctrl, "Next player", "btn-advance", () => send({ type: "advance" }));
+      addBtn(ctrl, "✓ Correct", "btn-correct", () => send("host:correct"));
+      addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send("host:incorrect"));
+      addBtn(ctrl, "Next player", "btn-advance", () => send("host:advance"));
     } else if (state.state === "end") {
       label.textContent = "Game over";
       const winners = state.players.filter(p => state.winner_pids.includes(p.pid))
         .map(p => esc(p.name));
       det.innerHTML = `<div><strong>Winner:</strong> ${winners.join(" & ") || "—"}</div>`;
-      addBtn(ctrl, "Reset game", "btn-advance", () => send({ type: "advance" }));
+      addBtn(ctrl, "Reset game", "btn-advance", () => send("host:advance"));
     }
   }
 
@@ -399,11 +399,11 @@
           <button data-d="1000">+1000</button>
         </div>`;
       el.querySelector(".kick").addEventListener("click", () => {
-        if (confirm("Remove " + p.name + "?")) send({ type: "remove_player", pid: p.pid });
+        if (confirm("Remove " + p.name + "?")) send("host:remove_player", { pid: p.pid });
       });
       el.querySelectorAll(".adjust button").forEach(b => {
         b.addEventListener("click", () =>
-          send({ type: "adjust_score", pid: p.pid, delta: parseInt(b.dataset.d) }));
+          send("host:adjust_score", { pid: p.pid, delta: parseInt(b.dataset.d) }));
       });
       container.appendChild(el);
     });
@@ -428,20 +428,21 @@
       .replaceAll(">","&gt;").replaceAll('"',"&quot;");
   }
 
-  // Passphrase gate — unlock then connect.
-  function unlockAndConnect() {
-    $("pass_gate").classList.add("gone");
-    connect();
-  }
+  // Passphrase gate — kept as a progressive-enhancement fallback for
+  // users without a stored passphrase. On submit, stash it in
+  // localStorage (via room-client) and reload so the connect flow
+  // picks it up fresh. The room-client locked-screen overlay is still
+  // what the server-side 'passphrase_required' response triggers.
   $("pass_form").addEventListener("submit", (e) => {
     e.preventDefault();
-    PASSPHRASE = $("pass_input").value;
-    if (!PASSPHRASE) { $("pass_status").textContent = "Passphrase required."; return; }
-    sessionStorage.setItem(PASS_KEY, PASSPHRASE);
-    unlockAndConnect();
+    const v = $("pass_input").value;
+    if (!v) { $("pass_status").textContent = "Passphrase required."; return; }
+    JP.setPassphrase(v);
+    $("pass_gate").classList.add("gone");
+    window.location.reload();
   });
-  if (PASSPHRASE) {
-    // Try the stored one first; if wrong, the WS close handler re-shows the gate.
-    unlockAndConnect();
-  }
+  // If a passphrase is already stored (QR URL baked it in, or a
+  // previous session set it), hide the gate — the socket connect/join
+  // dance will prove it correct or show the locked-screen.
+  if (JP.getPassphrase()) $("pass_gate").classList.add("gone");
 })();
