@@ -23,8 +23,11 @@ def main() -> None:
     # public URL on request.url.* instead of the container's internal
     # IP + port. When the server is hit directly (same-LAN dev), these
     # headers are absent and request.url reflects the direct bind.
+    # sio_app wraps the FastAPI app with the Socket.IO server; all
+    # FastAPI routes (HTTP + raw /ws/* endpoints) are still reachable.
+    # Socket.IO itself owns /socket.io/.
     uvicorn.run(
-        "server.main:app",
+        "server.main:sio_app",
         host=args.host,
         port=args.port,
         reload=args.reload,

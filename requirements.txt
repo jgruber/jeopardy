@@ -6,4 +6,9 @@ beautifulsoup4>=4.12
 qrcode[pil]>=7.4
 python-multipart>=0.0.9
 mcp>=2.3
+python-socketio>=5.11
+# LAN-peer signaling for latency-fair buzz-in. Verbatim protocol match
+# with the Node game family. Browser JS is served from the package's
+# /browser dir; game pages load it at /lan-peer/lan-peer-*.js.
+-e ../lan-peer-python
 

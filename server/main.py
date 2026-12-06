@@ -41,10 +41,12 @@ import time
 from typing import Optional
 
 import qrcode
+import socketio
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from lan_peer_python import mount_socketio
 
 from . import games_store
 from .game import STATE_FINAL_JUDGE
@@ -111,6 +113,79 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 app.mount("/mcp", _mcp_gated_app)
 
 registry = RoomRegistry()
+
+# ---------------------------------------------------------------------------
+# Socket.IO (lan-peer signaling only — the Jeopardy game protocol still
+# flows over the existing raw WS endpoints at /ws/{board,host,player}).
+#
+# One connection per browser page, authenticated on connect via the
+# socket.io `auth` payload: {room, passphrase, role}. The sid-to-room
+# mapping is used by lan-peer's room_of() resolver so signals never
+# leak between rooms.
+# ---------------------------------------------------------------------------
+sio = socketio.AsyncServer(
+    async_mode="asgi",
+    cors_allowed_origins="*",
+    # Keep the client bundle choice to the browser; just serve the wire.
+    serve_client=False,
+)
+
+_sid_to_room: dict[str, str] = {}
+
+
+@sio.event
+async def connect(sid, environ, auth):
+    """Attach a socket.io client to its game room.
+
+    The browser sends ``{room, passphrase, role}`` in the connection
+    auth payload. Spectator board sockets (role=='board') don't need a
+    passphrase — same rule as the existing /ws/board endpoint.
+    """
+    auth = auth or {}
+    code = sanitize_code(auth.get("room") or DEFAULT_ROOM_CODE) or DEFAULT_ROOM_CODE
+    room = registry.get(code)
+    if room is None:
+        raise socketio.exceptions.ConnectionRefusedError("room_not_found")
+    role = str(auth.get("role") or "board")
+    if role != "board":
+        supplied = str(auth.get("passphrase") or "")
+        if supplied != room.passphrase:
+            raise socketio.exceptions.ConnectionRefusedError("passphrase_required")
+    await sio.enter_room(sid, code)
+    _sid_to_room[sid] = code
+
+
+_lanpeer = mount_socketio(sio, room_of=lambda s: _sid_to_room.get(s))
+
+
+@sio.event
+async def disconnect(sid):
+    # Let lan-peer unregister any board role for this socket (fires
+    # boardGone to the room) before we drop the room mapping, otherwise
+    # its ``room_of`` would return None and the event wouldn't go out.
+    await _lanpeer.on_disconnect(sid)
+    _sid_to_room.pop(sid, None)
+
+
+# Serve the lan-peer browser JS at the same URL as the Node sibling so
+# game pages don't know which backend they're talking to.
+_LANPEER_BROWSER = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "..",
+    "lan-peer-python",
+    "browser",
+)
+if os.path.isdir(_LANPEER_BROWSER):
+    app.mount(
+        "/lan-peer",
+        _NoCacheStaticFiles(directory=_LANPEER_BROWSER),
+        name="lan-peer",
+    )
+else:
+    log.warning(
+        "lan-peer browser dir not found at %s — install lan-peer-python",
+        _LANPEER_BROWSER,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -835,3 +910,12 @@ async def _handle_player_msg(room: Room, broadcast, pid: str, msg: dict) -> None
     except ValueError as e:
         await room.connections.send_to_player(pid, {"type": "error", "message": str(e)})
     await broadcast()
+
+
+# ---------------------------------------------------------------------------
+# ASGI entry point: Socket.IO server with FastAPI mounted underneath.
+# Everything the FastAPI app served (HTTP routes, /ws/* raw WebSockets,
+# /static, /mcp, /lan-peer) is still reachable at the same URLs; the
+# Socket.IO engine owns only /socket.io/.
+# ---------------------------------------------------------------------------
+sio_app = socketio.ASGIApp(sio, other_asgi_app=app)
