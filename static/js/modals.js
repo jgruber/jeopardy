@@ -97,16 +97,23 @@
         }),
       ]);
 
+      // Any modal is dismissable by clicking the backdrop or pressing Escape —
+      // for confirm/prompt that resolves as cancel, for alert it just closes.
+      function dismiss() {
+        if (kind === 'alert') close(undefined);
+        else close(kind === 'prompt' ? null : false);
+      }
+
       const card = h('div', { class: 'app-modal-card', role: 'dialog', 'aria-modal': 'true' }, [body, actions]);
       const backdrop = h('div', {
         class: 'app-modal-backdrop',
-        onclick: (e) => { if (e.target === backdrop && kind !== 'alert') close(kind === 'prompt' ? null : false); },
+        onclick: (e) => { if (e.target === backdrop) dismiss(); },
       }, [card]);
 
       function onKey(e) {
-        if (e.key === 'Escape' && kind !== 'alert') {
+        if (e.key === 'Escape') {
           e.preventDefault();
-          close(kind === 'prompt' ? null : false);
+          dismiss();
         } else if (e.key === 'Enter') {
           if (e.target.tagName === 'TEXTAREA') return;
           e.preventDefault();
