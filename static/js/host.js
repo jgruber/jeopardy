@@ -188,7 +188,41 @@
     else if (e.code === "ArrowRight") { e.preventDefault(); send("host:incorrect"); }
   });
 
+  // LAN fast-buzz segmented control
+  const LAN_MODE_KEY = `jp:lanMode:${ROOM}`;
+  const LAN_MODE_HINTS = {
+    off:     'Everyone buzzes over Socket.IO. No WebRTC.',
+    prefer:  'Phones try WebRTC to the main screen; fall back to server if it fails.',
+    require: 'Only LAN-routed buzzes count. WAN phones are blocked.',
+  };
+  const lanButtons = document.querySelectorAll('.lan-mode-card .seg');
+  function renderLanMode(mode) {
+    lanButtons.forEach((btn) => {
+      const is = btn.dataset.mode === mode;
+      btn.classList.toggle('active', is);
+      btn.setAttribute('aria-checked', is ? 'true' : 'false');
+    });
+    const hint = $('lan_mode_hint');
+    if (hint) hint.textContent = LAN_MODE_HINTS[mode] || '';
+  }
+  lanButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.mode;
+      try { localStorage.setItem(LAN_MODE_KEY, mode); } catch (_) {}
+      sock.emit('host:set_lan_peer_mode', { mode });
+    });
+  });
+  sock.on('connect', () => {
+    // Re-assert any saved preference once on (re)connect so this host's
+    // choice sticks across refreshes even before the server emits state.
+    try {
+      const saved = localStorage.getItem(LAN_MODE_KEY);
+      if (saved) sock.emit('host:set_lan_peer_mode', { mode: saved });
+    } catch (_) {}
+  });
+
   function render() {
+    renderLanMode(state.lan_peer_mode || 'prefer');
     // Keep game_meta populated on reconnect.
     if (state.data && state.data.game_id) renderGameMeta(state.data);
 

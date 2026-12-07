@@ -44,6 +44,7 @@
   sock.on("state", (msg) => {
     if (!msg || !msg.snapshot) return;
     state = msg.snapshot;
+    syncLanPeerMode(state);
     render();
   });
 
@@ -127,7 +128,19 @@
           sock.emit("player:buzz", {});
         }
       },
+      onTransportChange: (t) => {
+        // Advertise the current transport so the server can enforce
+        // 'require' mode (refuse Socket.IO fallback buzzes when the
+        // host demands LAN-routed solves).
+        if (sock && sock.connected) sock.emit("player:set_transport", { transport: t });
+      },
     });
+  }
+
+  // Keep lan-peer's internal mode in step with the host's choice.
+  function syncLanPeerMode(s) {
+    if (!peer || !s || !s.lan_peer_mode) return;
+    if (peer.mode !== s.lan_peer_mode) peer.setMode(s.lan_peer_mode);
   }
 
   function send(event, data) {

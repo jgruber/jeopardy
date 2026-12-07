@@ -26,6 +26,9 @@ DEFAULT_ROOM_CODE = "STUDIOB"
 DEFAULT_ROOM_NAME = "Studio B"
 DEFAULT_ROOM_PASSPHRASE = "jeopardy"
 
+LAN_PEER_MODES = ("off", "prefer", "require")
+DEFAULT_LAN_PEER_MODE = "prefer"
+
 # Rooms idle for longer than this (seconds) are candidates for GC when
 # the operator chooses to run it. gc_idle() needs a socket-count resolver
 # because rooms.py no longer knows about Socket.IO.
@@ -49,6 +52,11 @@ class Room:
     game: Game = field(init=False)
     created: float = field(default_factory=time.time)
     last_activity: float = field(default_factory=time.time)
+    # Host-selected lan-peer policy for the buzz-in race.
+    # 'off'     — everyone over Socket.IO, no WebRTC.
+    # 'prefer'  — phones try WebRTC to the board first, fall back to server.
+    # 'require' — only LAN-routed buzzes count; WAN phones are blocked.
+    lan_peer_mode: str = DEFAULT_LAN_PEER_MODE
 
     def touch(self) -> None:
         self.last_activity = time.time()

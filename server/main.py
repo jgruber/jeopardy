@@ -62,9 +62,11 @@ from .games_store import CustomGameError
 from .mcp_server import banner as mcp_banner, build_mcp_app, load_or_create_api_key
 from .retrieve import RetrievalException, get_game, get_random_game
 from .rooms import (
+    DEFAULT_LAN_PEER_MODE,
     DEFAULT_ROOM_CODE,
     DEFAULT_ROOM_NAME,
     DEFAULT_ROOM_PASSPHRASE,
+    LAN_PEER_MODES,
     Room,
     RoomRegistry,
     sanitize_code,
@@ -161,28 +163,43 @@ _pid_sids: dict[tuple[str, str], set[str]] = {}
 # us know when a room has nobody in it.
 _room_sids: dict[str, set[str]] = {}
 
+# Per-sid lan-peer transport ('rtc' | 'ws' | 'unknown'), advertised by the
+# player page whenever its LanPeer transport flips. Only consulted by the
+# buzz handler to enforce 'require' mode.
+_sid_to_transport: dict[str, str] = {}
+
 
 def _socket_count(code: str) -> int:
     return len(_room_sids.get(code, ()))
 
 
+def _augment_snapshot(room: "Room", snap: dict) -> dict:
+    """Overlay the room-level lan-peer policy on a game snapshot. The game
+    layer itself doesn't know about lan-peer — the Room does — so we merge
+    at emit-time rather than teaching Game about it."""
+    snap = dict(snap)
+    snap["lan_peer_mode"] = room.lan_peer_mode
+    return snap
+
+
 async def _emit_state(room: "Room") -> None:
     """Fan out the current snapshot to every sid in the room."""
-    snap = room.game.host_snapshot()
+    host_snap = _augment_snapshot(room, room.game.host_snapshot())
     code = room.code
     try:
-        await sio.emit("state", {"snapshot": snap}, room=f"{code}:board")
+        await sio.emit("state", {"snapshot": host_snap}, room=f"{code}:board")
     except Exception:
         log.exception("[%s] board state emit failed", code)
     try:
-        await sio.emit("state", {"snapshot": snap}, room=f"{code}:host")
+        await sio.emit("state", {"snapshot": host_snap}, room=f"{code}:host")
     except Exception:
         log.exception("[%s] host state emit failed", code)
     for pid in list(room.game.players.keys()):
         try:
+            player_snap = _augment_snapshot(room, room.game.player_snapshot(pid))
             await sio.emit(
                 "state",
-                {"snapshot": room.game.player_snapshot(pid)},
+                {"snapshot": player_snap},
                 room=f"{code}:player:{pid}",
             )
         except Exception:
@@ -438,10 +455,49 @@ async def _player_buzz(sid, _payload=None):
     """Socket.IO-fallback buzz from a player whose WebRTC data channel
     never came up (AP client isolation, mobile data instead of LAN,
     etc.). lan-peer's fallbackEmit hook delivers here; race ordering
-    degrades to server-arrival order."""
+    degrades to server-arrival order.
+
+    In 'require' lan-peer mode this path is refused so a WAN phone can't
+    beat a LAN phone that routed through the board."""
+    code = _sid_to_room.get(sid)
+    room = registry.get(code) if code else None
+    if room and room.lan_peer_mode == "require":
+        if _sid_to_transport.get(sid) != "rtc":
+            await _emit_error(sid, "LAN required — join the game Wi-Fi to buzz.")
+            return
     async def mut(g, pid, _p):
         await g.buzz(pid)
     await _call_player_action(sid, None, mut)
+
+
+@sio.on("player:set_transport")
+async def _player_set_transport(sid, payload):
+    """Player page advertises its current lan-peer transport ('rtc' | 'ws'
+    | 'unknown'). We track the latest value per sid so `player:buzz` can
+    refuse non-rtc submissions when the room is in 'require' mode."""
+    t = (payload or {}).get("transport", "unknown")
+    if t not in ("rtc", "ws", "unknown"):
+        t = "unknown"
+    _sid_to_transport[sid] = t
+
+
+@sio.on("host:set_lan_peer_mode")
+async def _host_set_lan_peer_mode(sid, payload):
+    """Host flips the room's lan-peer policy. Rebroadcast state so every
+    client's segmented control stays in step."""
+    if _sid_to_role.get(sid) != "host":
+        await _emit_error(sid, "Only the host can change the LAN mode.")
+        return
+    code = _sid_to_room.get(sid)
+    room = registry.get(code) if code else None
+    if room is None:
+        return
+    mode = (payload or {}).get("mode", DEFAULT_LAN_PEER_MODE)
+    if mode not in LAN_PEER_MODES:
+        await _emit_error(sid, f"Unknown LAN mode: {mode!r}")
+        return
+    room.lan_peer_mode = mode
+    await _emit_state(room)
 
 
 @sio.on("player:dd_wager")
@@ -505,6 +561,7 @@ async def disconnect(sid):
     code = _sid_to_room.pop(sid, None)
     role = _sid_to_role.pop(sid, None)
     pid = _sid_to_pid.pop(sid, None)
+    _sid_to_transport.pop(sid, None)
     if code and sid in _room_sids.get(code, ()):
         _room_sids[code].discard(sid)
         if not _room_sids[code]:
