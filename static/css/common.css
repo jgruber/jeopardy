@@ -41,14 +41,54 @@ button.secondary {
   border: 2px solid var(--jp-gold);
 }
 
-input, textarea {
+input, textarea, select {
   width: 100%;
-  padding: 10px;
+  padding: 10px 12px;
   font-size: 1rem;
   border-radius: 6px;
   border: 1px solid #334;
   background: #0f1540;
   color: var(--jp-white);
+  font-family: inherit;
+  box-sizing: border-box;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: var(--jp-gold);
+  box-shadow: 0 0 0 3px rgba(214, 159, 76, 0.28);
+}
+select {
+  appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%23d69f4c' d='M6 8L0 0h12z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+  cursor: pointer;
+}
+input[type=checkbox], input[type=radio] {
+  appearance: none; -webkit-appearance: none;
+  width: 20px; height: 20px;
+  background: #0f1540;
+  border: 2px solid #334;
+  cursor: pointer; position: relative; flex-shrink: 0; margin: 0;
+  padding: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+input[type=checkbox] { border-radius: 4px; }
+input[type=radio] { border-radius: 50%; }
+input[type=checkbox]:checked, input[type=radio]:checked {
+  background: var(--jp-gold); border-color: var(--jp-gold);
+}
+input[type=checkbox]:checked::after {
+  content: ''; position: absolute; left: 5px; top: 1px;
+  width: 5px; height: 11px;
+  border: solid var(--jp-ink); border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+input[type=radio]:checked::after {
+  content: ''; position: absolute; inset: 4px;
+  border-radius: 50%; background: var(--jp-ink);
 }
 
 .hidden { display: none !important; }
