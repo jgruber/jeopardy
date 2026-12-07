@@ -1,5 +1,6 @@
 /* Shared styles */
 :root {
+  color-scheme: dark;
   --jp-blue: #0b1aa8;
   --jp-blue-dark: #050c5c;
   --jp-blue-deep: #020838;
