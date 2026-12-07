@@ -58,7 +58,7 @@
 
   sock.on("room_deleted", () => {
     alert('Room "' + ROOM + '" was deleted.');
-    window.location.href = "/";
+    window.location.replace("/");
   });
 
   function doJoin(payload) {
@@ -69,7 +69,7 @@
           JP.showLockedScreen("Wrong passphrase. Try again.");
         } else if (reply.error === "room_not_found") {
           alert('Room "' + ROOM + '" does not exist.');
-          window.location.href = "/";
+          window.location.replace("/");
         } else if (reply.error === "bad_pid_or_token") {
           // Session expired; clear and show the name form.
           sessionStorage.removeItem(PID_KEY);
@@ -197,9 +197,20 @@
   // Prefill the name input from the last successful join.
   $("name").value = sessionStorage.getItem(NAME_KEY) || "";
 
+  // End-of-game exit button (visibility toggled inside render()).
+  const endExit = $("end_exit");
+  if (endExit) endExit.addEventListener("click", () => window.location.replace("/"));
+
   function render() {
     $("my_name").textContent = state.name;
     $("my_score").textContent = state.score;
+
+    // End-of-game panel: show on the "end" state, hide the buzzer so the
+    // dead BUZZ button doesn't sit there inviting a tap.
+    const endPanel = $("end_actions");
+    const isEnd = state.state === "end";
+    if (endPanel) endPanel.classList.toggle("hidden", !isEnd);
+    buzzer.style.display = isEnd ? "none" : "";
 
     // Buzzer state
     buzzer.classList.remove("ready","locked","buzzed");

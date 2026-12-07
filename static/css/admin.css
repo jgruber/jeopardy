@@ -292,3 +292,7 @@ code {
 }
 
 .hidden { display: none !important; }
+
+/* Final Jeopardy per-player judging tap targets. */
+.fcard-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.fcard-actions .btn { min-height: 44px; min-width: 70px; font-size: 0.95rem; }

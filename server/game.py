@@ -124,6 +124,10 @@ class Game:
         self.message: str = ""
         self.sound: Optional[str] = None    # transient sound trigger
         self.winner_pids: list[str] = []
+        # Host-togglable pause. When True, the clue timer stops ticking and
+        # the buzzers stop accepting. The game stays on whatever state it
+        # was in — nothing advances until unpaused.
+        self.paused: bool = False
 
         self._lock = asyncio.Lock()
         self._broadcast = broadcast_cb
@@ -370,6 +374,12 @@ class Game:
             while remaining > 0:
                 if self.active_clue is None or not self.active_clue.accepting_buzzes:
                     return
+                # Pause honours a short tick without decrementing time. This
+                # keeps the broadcast loop alive so unpause is visible, but
+                # leaves the clue timer frozen.
+                if self.paused:
+                    await asyncio.sleep(0.5)
+                    continue
                 tick = min(1.0, remaining)
                 await asyncio.sleep(tick)
                 remaining -= tick
@@ -386,6 +396,8 @@ class Game:
         if self.state != STATE_CLUE or self.active_clue is None:
             return
         if not self.active_clue.accepting_buzzes:
+            return
+        if self.paused:
             return
         if time.monotonic() < self.active_clue.buzzers_open_at:
             # early buzz — lock player out briefly, same as original
@@ -660,6 +672,7 @@ class Game:
             "round_index": self.round_index,
             "message": self.message,
             "sound": self.sound,
+            "paused": self.paused,
             "players": [self.players[pid].to_dict(include_private=True)
                         for pid in self.player_order],
             "controller_pid": self.controller_pid,
@@ -714,6 +727,7 @@ class Game:
             "dd_wager_cap": self.dd_wager_cap() if (self.state == STATE_DD_WAGER and is_controller) else 0,
             "players": [self.players[pp].to_dict() for pp in self.player_order],
             "final_judge_pid": final_judge_pid,
+            "paused": self.paused,
             "message": self.message,
             "active_category": (self.active_clue.question.category
                                 if self.active_clue else None),

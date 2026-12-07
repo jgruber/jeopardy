@@ -38,7 +38,7 @@
           JP.showLockedScreen("Wrong passphrase. Try again.");
         } else if (reply.error === "room_not_found") {
           alert('Room "' + ROOM + '" does not exist. Create it from the home page.');
-          window.location.href = "/";
+          window.location.replace("/");
         } else {
           $("message_bar").textContent = "⚠ join refused: " + reply.error;
         }
@@ -64,7 +64,7 @@
 
   sock.on("room_deleted", () => {
     alert('Room "' + ROOM + '" was deleted.');
-    window.location.href = "/";
+    window.location.replace("/");
   });
 
   function send(event, data) { sock.emit(event, data || {}); }
@@ -161,6 +161,11 @@
     });
   }
 
+  // Pause toggle: no modal — a Pause button people hit by mistake just
+  // un-pauses on the next click. No state is lost.
+  const $pauseBtnEl = $("pause_btn");
+  if ($pauseBtnEl) $pauseBtnEl.addEventListener("click", () => send("host:toggle_pause"));
+
   $("restart_btn").addEventListener("click", async () => {
     const ok = await confirmModal({
       title: "Restart the whole game?",
@@ -243,6 +248,12 @@
     // End game is only meaningful MID-play — hidden on the setup screen
     // (nothing to end) and on the end screen (already ended).
     $("end_btn").hidden = isWelcome || isEnd;
+    const $pauseBtn = $("pause_btn");
+    if ($pauseBtn) {
+      $pauseBtn.hidden = isWelcome || isEnd;
+      $pauseBtn.textContent = state.paused ? "▶ Resume" : "⏸ Pause";
+      $pauseBtn.classList.toggle("active", !!state.paused);
+    }
 
     const hasGame = Boolean(state.data && state.data.game_id);
     const connectedCount = state.players.filter(p => p.connected).length;
@@ -384,17 +395,34 @@
         if (p.final_judged === true) cls.push("correct");
         if (p.final_judged === false) cls.push("wrong");
         const reveal = active || p.final_judged !== null;
+        // Per-card tap targets: the keyboard shortcuts are useless on tablets.
+        const actions = active
+          ? `<div class="fcard-actions">
+              <button class="btn btn-correct" data-fjudge="correct">✓ Correct</button>
+              <button class="btn btn-wrong"   data-fjudge="wrong">✗ Wrong</button>
+              <button class="btn btn-advance" data-fjudge="next">Next ▶</button>
+            </div>`
+          : "";
         return `<div class="${cls.join(" ")}">
           <div class="n">${esc(p.name)} ${active ? "👈" : ""}</div>
           <div>Answer: ${reveal ? esc(p.final_answer || "—") : "•••"}</div>
           <div>Wager: $${p.wager}</div>
           <div>Score: $${p.score}</div>
+          ${actions}
         </div>`;
       }).join("");
       det.innerHTML = `
         <div><strong>Clue:</strong> ${esc(q.text)}</div>
         <div><strong>Answer:</strong> ${esc(q.answer)}</div>
         <div class="final-grid">${cards}</div>`;
+      det.querySelectorAll("[data-fjudge]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const act = b.dataset.fjudge;
+          if (act === "correct") send("host:correct");
+          else if (act === "wrong") send("host:incorrect");
+          else send("host:advance");
+        });
+      });
       addBtn(ctrl, "✓ Correct", "btn-correct", () => send("host:correct"));
       addBtn(ctrl, "✗ Wrong", "btn-wrong", () => send("host:incorrect"));
       addBtn(ctrl, "Next player", "btn-advance", () => send("host:advance"));
@@ -403,7 +431,40 @@
       const winners = state.players.filter(p => state.winner_pids.includes(p.pid))
         .map(p => esc(p.name));
       det.innerHTML = `<div><strong>Winner:</strong> ${winners.join(" & ") || "—"}</div>`;
-      addBtn(ctrl, "Reset game", "btn-advance", () => send("host:advance"));
+      // Three host-only room actions and a personal exit. Reset/Restart uses
+      // the same host:restart the top-right button does; delete needs its own
+      // confirm-modal flow matching the Setup card's.
+      addBtn(ctrl, "Play another game", "btn-advance", async () => {
+        const ok = await confirmModal({
+          title: "Restart the whole game?",
+          body: "Scores reset to 0 and the board resets to full. The loaded game stays loaded.",
+          okLabel: "Restart",
+        });
+        if (ok) send("host:restart");
+      });
+      addBtn(ctrl, "Delete room", "btn-wrong", async () => {
+        const ok = await confirmModal({
+          title: `Delete room "${ROOM}"?`,
+          body: "Everyone connected is disconnected and the room is removed. This can't be undone.",
+          okLabel: "Delete",
+        });
+        if (!ok) return;
+        try {
+          const res = await fetch(`/api/rooms/${encodeURIComponent(ROOM)}`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ passphrase: JP.getPassphrase() }),
+          });
+          if (res.ok) window.location.replace("/");
+          else {
+            const j = await res.json().catch(() => ({}));
+            alert("Could not delete: " + (j.detail || res.statusText));
+          }
+        } catch (e) {
+          alert("Could not delete: " + e.message);
+        }
+      });
+      addBtn(ctrl, "Exit to home", "btn-advance", () => window.location.replace("/"));
     }
   }
 

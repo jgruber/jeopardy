@@ -99,9 +99,12 @@
       sessionStorage.setItem(`jp_pass__${pendingJoin.code}`, pass);
       // Forward it to /r so the three URLs + QR codes on the room-home
       // page carry it — players scanning the QR skip re-entering it,
-      // and the Host URL opens straight into the control panel.
-      location.href = `/r?room=${encodeURIComponent(pendingJoin.code)}`
-                    + `&pass=${encodeURIComponent(pass)}`;
+      // and the Host URL opens straight into the control panel. replace()
+      // so the lobby doesn't sit in Back history for a transient form
+      // submit — Back from the room home lands on the browser's prior
+      // page, not a stale join form.
+      location.replace(`/r?room=${encodeURIComponent(pendingJoin.code)}`
+                    + `&pass=${encodeURIComponent(pass)}`);
     } catch (e) {
       $("join_status").textContent = e.message;
     }
@@ -123,8 +126,8 @@
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "create failed");
       sessionStorage.setItem(`jp_pass__${j.code}`, passphrase);
-      location.href = `/r?room=${encodeURIComponent(j.code)}`
-                    + `&pass=${encodeURIComponent(passphrase)}`;
+      location.replace(`/r?room=${encodeURIComponent(j.code)}`
+                    + `&pass=${encodeURIComponent(passphrase)}`);
     } catch (e) {
       $("create_status").textContent = "Error: " + e.message;
     }

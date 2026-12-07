@@ -42,7 +42,7 @@
       if (reply && reply.ok === false) {
         if (reply.error === "room_not_found") {
           alert('Room "' + ROOM + '" does not exist. Create it from the home page.');
-          window.location.href = "/";
+          window.location.replace("/");
         } else {
           console.warn("[board] join refused:", reply.error);
         }
@@ -56,7 +56,7 @@
   });
   sock.on("room_deleted", () => {
     alert('Room "' + ROOM + '" was deleted.');
-    window.location.href = "/";
+    window.location.replace("/");
   });
 
   // lan-peer board. The display is the LAN-local race judge: phones

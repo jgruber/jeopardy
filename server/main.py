@@ -390,6 +390,14 @@ async def _host_end_game(sid, _payload=None):
     await _call_host_action(sid, None, mut)
 
 
+@sio.on("host:toggle_pause")
+async def _host_toggle_pause(sid, _payload=None):
+    async def mut(g, _p):
+        g.paused = not g.paused
+        g.message = "⏸ Paused" if g.paused else ""
+    await _call_host_action(sid, None, mut)
+
+
 @sio.on("host:remove_player")
 async def _host_remove_player(sid, payload):
     async def mut(g, p):
@@ -821,6 +829,15 @@ async def api_admin_login(payload: dict):
     if not secrets.compare_digest(str(pw), ADMIN_PASSWORD):
         raise HTTPException(status_code=401, detail="wrong admin password")
     return {"token": _issue_admin_token(), "ttl_seconds": _ADMIN_TOKEN_TTL}
+
+
+# Public pre-login check: lets the admin login form warn that the default
+# password is still in use. Does NOT reveal the password itself.
+@app.get("/api/admin/public_status")
+async def api_admin_public_status():
+    return {
+        "admin_password_is_default": ADMIN_PASSWORD == "jeopardy",
+    }
 
 
 @app.get("/api/admin/rooms")

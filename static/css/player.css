@@ -117,3 +117,13 @@
 .player-bar .mini.winner { background: var(--jp-gold); color: var(--jp-ink); }
 .player-bar .mini .sc { font-weight: 700; color: var(--jp-gold); }
 .player-bar .mini.winner .sc { color: var(--jp-ink); }
+
+/* --- End-of-game exit button --- */
+#end_actions { margin-top: 16px; }
+.end-exit {
+  width: 100%; padding: 14px; font-size: 1rem; font-weight: 600;
+  background: transparent; color: var(--fg, #e9e9ea);
+  border: 1px solid var(--border, rgba(255,255,255,0.18));
+  border-radius: 8px; cursor: pointer;
+}
+.end-exit:hover { background: rgba(255,255,255,0.05); }
