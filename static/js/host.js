@@ -37,8 +37,8 @@
           JP.setPassphrase("");
           JP.showLockedScreen("Wrong passphrase. Try again.");
         } else if (reply.error === "room_not_found") {
-          alert('Room "' + ROOM + '" does not exist. Create it from the home page.');
-          window.location.replace("/");
+          modalAlert('Room "' + ROOM + '" does not exist. Create it from the home page.', { title: 'Room missing' })
+            .then(() => window.location.replace("/"));
         } else {
           $("message_bar").textContent = "⚠ join refused: " + reply.error;
         }
@@ -62,8 +62,8 @@
     $("message_bar").textContent = "⚠ " + (msg && msg.message ? msg.message : "error");
   });
 
-  sock.on("room_deleted", () => {
-    alert('Room "' + ROOM + '" was deleted.');
+  sock.on("room_deleted", async () => {
+    await modalAlert('Room "' + ROOM + '" was deleted.', { title: 'Room deleted' });
     window.location.replace("/");
   });
 
@@ -458,10 +458,10 @@
           if (res.ok) window.location.replace("/");
           else {
             const j = await res.json().catch(() => ({}));
-            alert("Could not delete: " + (j.detail || res.statusText));
+            modalAlert("Could not delete: " + (j.detail || res.statusText), { title: 'Delete failed' });
           }
         } catch (e) {
-          alert("Could not delete: " + e.message);
+          modalAlert("Could not delete: " + e.message, { title: 'Delete failed' });
         }
       });
       addBtn(ctrl, "Exit to home", "btn-advance", () => window.location.replace("/"));
@@ -493,8 +493,9 @@
           <button data-d="100">+100</button>
           <button data-d="1000">+1000</button>
         </div>`;
-      el.querySelector(".kick").addEventListener("click", () => {
-        if (confirm("Remove " + p.name + "?")) send("host:remove_player", { pid: p.pid });
+      el.querySelector(".kick").addEventListener("click", async () => {
+        const ok = await modalConfirm("Remove " + p.name + "?", { title: 'Remove player', okText: 'Remove', danger: true });
+        if (ok) send("host:remove_player", { pid: p.pid });
       });
       el.querySelectorAll(".adjust button").forEach(b => {
         b.addEventListener("click", () =>

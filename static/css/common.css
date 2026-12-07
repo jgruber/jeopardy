@@ -99,3 +99,110 @@ input[type=radio]:checked::after {
 .hidden { display: none !important; }
 .hint { color: #aab; font-size: 0.85rem; }
 .screen { min-height: 100vh; }
+
+/* ===== App modals (shared replacement for alert/confirm/prompt) ===== */
+.app-modal-root {
+  position: fixed; inset: 0;
+  z-index: 1000;
+  display: block;
+}
+.app-modal-root[hidden] { display: none !important; }
+body.app-modal-open { overflow: hidden; }
+.app-modal-backdrop {
+  position: absolute; inset: 0;
+  background: rgba(0,0,0,0.65);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  animation: app-modal-in 0.15s ease-out;
+}
+.app-modal-backdrop + .app-modal-backdrop { animation-delay: 0.05s; }
+@keyframes app-modal-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.app-modal-card {
+  background: #050c5c;
+  color: #fff;
+  border: 1px solid #334;
+  border-radius: 12px;
+  padding: 22px;
+  max-width: 480px;
+  width: 100%;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.55);
+  animation: app-modal-pop 0.15s ease-out;
+}
+@keyframes app-modal-pop {
+  from { transform: scale(0.96); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+.app-modal-title {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.app-modal-text {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #fff;
+  white-space: pre-line;      /* preserves \n as spacing in messages */
+  word-break: break-word;
+}
+.app-modal-input {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px 12px;
+  font-size: 1rem;
+  background: #0f1540;
+  color: #fff;
+  border: 1px solid #334;
+  border-radius: 8px;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+.app-modal-input:focus {
+  outline: none;
+  border-color: #d69f4c;
+  box-shadow: 0 0 0 3px rgba(214,159,76,0.28);
+}
+.app-modal-actions {
+  display: flex; gap: 10px; justify-content: flex-end;
+  margin-top: 18px;
+}
+.app-modal-btn {
+  font: inherit;
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s, filter 0.1s;
+  min-width: 88px;
+}
+.app-modal-btn.primary {
+  background: #d69f4c;
+  color: #0a0a1a;
+  font-weight: 700;
+}
+.app-modal-btn.primary:hover { filter: brightness(1.1); }
+.app-modal-btn.primary.danger {
+  background: #c22;
+  color: #fff;
+}
+.app-modal-btn.ghost {
+  background: transparent;
+  border-color: #334;
+  color: #fff;
+}
+.app-modal-btn.ghost:hover { background: rgba(255,255,255,0.05); }
+.app-modal-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(214,159,76,0.28);
+}
+@media (max-width: 480px) {
+  .app-modal-card { padding: 18px; border-radius: 10px; }
+  .app-modal-actions { flex-direction: column-reverse; }
+  .app-modal-btn { width: 100%; }
+}

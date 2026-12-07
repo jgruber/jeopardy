@@ -252,8 +252,8 @@
     if (!activeId) return;
     deleteById(activeId, { fromMainBar: true });
   });
-  $("new_btn").addEventListener("click", () => {
-    if (dirty && !confirm("Discard unsaved changes?")) return;
+  $("new_btn").addEventListener("click", async () => {
+    if (dirty && !(await modalConfirm("Discard unsaved changes?", { title: "Unsaved changes", okText: "Discard", danger: true }))) return;
     game = emptyGame();
     activeId = null;
     markClean();
@@ -301,7 +301,7 @@
 
   // ----- Load -----
   async function loadGame(gid) {
-    if (dirty && !confirm("Discard unsaved changes?")) return;
+    if (dirty && !(await modalConfirm("Discard unsaved changes?", { title: "Unsaved changes", okText: "Discard", danger: true }))) return;
     status("Loading " + gid + "…");
     try {
       const r = await fetch(`/api/games/${encodeURIComponent(gid)}`);
@@ -403,13 +403,17 @@
       const doc = JSON.parse(text);
       let gid = (doc.id || "").trim();
       if (!gid) {
-        gid = prompt("Give this imported game an ID:", f.name.replace(/\.json$/i, ""));
+        gid = await modalPrompt("Give this imported game an ID:", {
+          title: "Import game",
+          defaultValue: f.name.replace(/\.json$/i, ""),
+          okText: "Import",
+        });
         if (!gid) return;
       }
       let overwrite = false;
       const probe = await fetch(`/api/games/${encodeURIComponent(gid)}`);
       if (probe.ok) {
-        if (!confirm(`A game '${gid}' already exists. Overwrite it?`)) return;
+        if (!(await modalConfirm(`A game '${gid}' already exists. Overwrite it?`, { title: "Overwrite?", okText: "Overwrite", danger: true }))) return;
         overwrite = true;
       }
       const r = await fetch("/api/games/import", {

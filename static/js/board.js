@@ -41,8 +41,8 @@
     sock.emit("join", { code: ROOM, role: "board" }, (reply) => {
       if (reply && reply.ok === false) {
         if (reply.error === "room_not_found") {
-          alert('Room "' + ROOM + '" does not exist. Create it from the home page.');
-          window.location.replace("/");
+          modalAlert('Room "' + ROOM + '" does not exist. Create it from the home page.', { title: 'Room missing' })
+            .then(() => window.location.replace("/"));
         } else {
           console.warn("[board] join refused:", reply.error);
         }
@@ -54,8 +54,8 @@
     state = msg.snapshot;
     render();
   });
-  sock.on("room_deleted", () => {
-    alert('Room "' + ROOM + '" was deleted.');
+  sock.on("room_deleted", async () => {
+    await modalAlert('Room "' + ROOM + '" was deleted.', { title: 'Room deleted' });
     window.location.replace("/");
   });
 

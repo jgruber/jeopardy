@@ -56,8 +56,8 @@
     }
   });
 
-  sock.on("room_deleted", () => {
-    alert('Room "' + ROOM + '" was deleted.');
+  sock.on("room_deleted", async () => {
+    await modalAlert('Room "' + ROOM + '" was deleted.', { title: 'Room deleted', okText: 'OK' });
     window.location.replace("/");
   });
 
@@ -68,8 +68,8 @@
           JP.setPassphrase("");
           JP.showLockedScreen("Wrong passphrase. Try again.");
         } else if (reply.error === "room_not_found") {
-          alert('Room "' + ROOM + '" does not exist.');
-          window.location.replace("/");
+          modalAlert('Room "' + ROOM + '" does not exist.', { title: 'Room missing' })
+            .then(() => window.location.replace("/"));
         } else if (reply.error === "bad_pid_or_token") {
           // Session expired; clear and show the name form.
           sessionStorage.removeItem(PID_KEY);
