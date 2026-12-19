@@ -568,3 +568,18 @@
   background: rgba(240, 180, 41, 0.22);
   color: var(--text);
 }
+
+/* Latency badge in the host's player list */
+.roster-latency {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.12);
+  color: #8a8a95;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+.roster-latency.warn { color: #fbbf24; border-color: rgba(251,191,36,0.3); }
+.roster-latency.bad  { color: #ef4444; border-color: rgba(239,68,68,0.3); }

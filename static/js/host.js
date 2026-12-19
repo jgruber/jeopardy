@@ -476,6 +476,13 @@
       container.innerHTML = '<p class="hint">No players yet. Share the main screen so they can scan the QR.</p>';
       return;
     }
+    const latencies = (state && state.player_latencies) || {};
+    const latencyBadge = (pid) => {
+      const ms = latencies[pid];
+      if (ms == null) return '<span class="roster-latency" title="No latency sample yet">· ms</span>';
+      const cls = ms >= 150 ? ' bad' : (ms >= 60 ? ' warn' : '');
+      return `<span class="roster-latency${cls}" title="Measured one-way latency">${ms} ms</span>`;
+    };
     state.players.forEach(p => {
       const el = document.createElement("div");
       el.className = "player-card";
@@ -483,7 +490,7 @@
       if (!p.connected) el.classList.add("dc");
       el.innerHTML = `
         <div class="pname">
-          <span>${esc(p.name)}${p.pid === state.controller_pid ? " ★" : ""}</span>
+          <span>${esc(p.name)}${p.pid === state.controller_pid ? " ★" : ""} ${latencyBadge(p.pid)}</span>
           <button class="kick" title="Remove">✕</button>
         </div>
         <div class="pscore${p.score < 0 ? " negative" : ""}">$${p.score}</div>

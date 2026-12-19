@@ -168,6 +168,11 @@ _room_sids: dict[str, set[str]] = {}
 # buzz handler to enforce 'require' mode.
 _sid_to_transport: dict[str, str] = {}
 
+# Per-(code, pid) rolling-median one-way latency in ms. Posted by players'
+# LanPeer sampler; surfaced in snapshots so the host and board can show it,
+# and used (future) for buzz-time fairness compensation.
+_pid_latency: dict[tuple[str, str], int] = {}
+
 
 def _socket_count(code: str) -> int:
     return len(_room_sids.get(code, ()))
@@ -179,6 +184,10 @@ def _augment_snapshot(room: "Room", snap: dict) -> dict:
     at emit-time rather than teaching Game about it."""
     snap = dict(snap)
     snap["lan_peer_mode"] = room.lan_peer_mode
+    # Latency sidecar: {pid: ms}. Omitted pids have no sample yet.
+    snap["player_latencies"] = {
+        pid: ms for (code, pid), ms in _pid_latency.items() if code == room.code
+    }
     return snap
 
 
@@ -487,6 +496,30 @@ async def _player_set_transport(sid, payload):
     if t not in ("rtc", "ws", "unknown"):
         t = "unknown"
     _sid_to_transport[sid] = t
+
+
+@sio.on("player:set_latency")
+async def _player_set_latency(sid, payload):
+    """Player's LanPeer sampler reports a fresh rolling-median one-way
+    latency. Stored per (code, pid) and broadcast only when it changes by
+    more than a couple ms to keep state-churn low on noisy links."""
+    code = _sid_to_room.get(sid)
+    pid = _sid_to_pid.get(sid)
+    if not code or not pid:
+        return
+    try:
+        ms = int((payload or {}).get("oneWayMs"))
+    except (TypeError, ValueError):
+        return
+    if ms < 0 or ms > 10000:
+        return
+    key = (code, pid)
+    prev = _pid_latency.get(key)
+    _pid_latency[key] = ms
+    if prev is None or abs(prev - ms) > 2:
+        room = registry.get(code)
+        if room is not None:
+            await _emit_state(room)
 
 
 @sio.on("host:set_lan_peer_mode")
