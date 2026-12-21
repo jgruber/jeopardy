@@ -41,6 +41,11 @@
   flex-direction: column;
   min-height: 100vh;
   padding: 10px;
+  /* Safe-area insets: notch at top, home-indicator at bottom. */
+  padding-top: calc(10px + env(safe-area-inset-top));
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  padding-left: calc(10px + env(safe-area-inset-left));
+  padding-right: calc(10px + env(safe-area-inset-right));
 }
 #play header {
   display: flex;
@@ -50,7 +55,16 @@
   background: var(--jp-blue-dark);
   border-radius: 8px;
   margin-bottom: 10px;
+  /* Keep the score + player name visible when the user scrolls (e.g. after
+     the soft keyboard opens for final-answer or wager input). */
+  position: sticky;
+  top: 0;
+  z-index: 3;
 }
+/* Shrink the giant BUZZ button during Final Jeopardy — it's useless then,
+   and its 300px height was pushing the status/category above the viewport
+   when the soft keyboard opened for the answer input. */
+body.player.final-mode .buzzer { display: none; }
 .me { font-weight: 700; }
 .score { color: var(--jp-gold); font-weight: 700; font-size: 1.2rem; }
 
@@ -59,7 +73,15 @@
   color: var(--jp-cream);
   min-height: 1.5em;
   margin-bottom: 10px;
-  padding: 0 8px;
+  padding: 4px 8px;
+  background: rgba(10, 20, 60, 0.85);
+  border-radius: 6px;
+  /* In Final mode the status carries the category — keep it in view when
+     the keyboard opens for the answer input. Sits right under the sticky
+     header. */
+  position: sticky;
+  top: 54px;
+  z-index: 2;
 }
 
 .buzzer {

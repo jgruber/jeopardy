@@ -310,6 +310,13 @@
       }
     }
 
+    // Collapse the giant buzzer during the Final sequence so the status
+    // line + answer input fit above the soft keyboard on phones.
+    const isFinalMode = state.state === "final_category"
+      || state.state === "final_clue"
+      || state.state === "final_judge";
+    document.body.classList.toggle("final-mode", isFinalMode);
+
     // Status line
     setStatus(statusLabel());
 
