@@ -146,3 +146,21 @@
 .latency-chip.warn .dot { background: #f59e0b; box-shadow: 0 0 6px rgba(245,158,11,0.5); }
 .latency-chip.bad  .dot { background: #ef4444; box-shadow: 0 0 6px rgba(239,68,68,0.5); }
 .latency-chip.unknown .dot { background: #6b7280; box-shadow: none; }
+
+/* Pencil button beside the player name for renaming mid-game. */
+.me {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.edit-name-btn {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.3);
+  color: inherit;
+  padding: 2px 8px;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.edit-name-btn:hover { background: rgba(255,255,255,0.1); }

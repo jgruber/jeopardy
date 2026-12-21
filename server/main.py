@@ -467,6 +467,27 @@ async def _call_player_action(sid, payload, mutation):
     await _emit_state(room)
 
 
+@sio.on("player:rename")
+async def _player_rename(sid, payload):
+    """Change a joined player's display name without losing their
+    score, buzz state, or reconnect token. Rejected silently if the
+    sid isn't cleared as a player in a live room."""
+    code = _sid_to_room.get(sid)
+    room = registry.get(code) if code else None
+    if room is None or _sid_to_role.get(sid) != "player":
+        return
+    pid = _sid_to_pid.get(sid)
+    if pid is None:
+        return
+    new_name = str((payload or {}).get("name") or "").strip()
+    if not new_name:
+        return
+    p = room.game.rename_player(pid, new_name)
+    if p is None:
+        return
+    await _emit_state(room)
+
+
 @sio.on("player:buzz")
 async def _player_buzz(sid, _payload=None):
     """Socket.IO-fallback buzz from a player whose WebRTC data channel

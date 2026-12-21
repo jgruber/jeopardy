@@ -157,6 +157,17 @@ class Game:
     def get_player(self, pid: str) -> Optional[Player]:
         return self.players.get(pid)
 
+    def rename_player(self, pid: str, new_name: str) -> Optional[Player]:
+        """Change a joined player's display name in place. Score, buzz
+        history and reconnect token are preserved. Returns the player or
+        None if pid is unknown."""
+        p = self.players.get(pid)
+        if p is None:
+            return None
+        name = (new_name or "").strip()[:20] or p.name
+        p.name = name
+        return p
+
     def connected_players(self) -> list[Player]:
         return [self.players[pid] for pid in self.player_order
                 if self.players[pid].connected]

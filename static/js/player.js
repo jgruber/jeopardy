@@ -219,6 +219,20 @@
   const endExit = $("end_exit");
   if (endExit) endExit.addEventListener("click", () => window.location.replace("/"));
 
+  // Pencil icon next to your name: rename without losing score / buzz state.
+  const editNameBtn = $("edit_name_btn");
+  if (editNameBtn) editNameBtn.addEventListener("click", async () => {
+    const current = state.name || "";
+    const next = await modalPrompt("Change your name", {
+      defaultValue: current, okText: "Save", placeholder: "Your name", allowEmpty: true,
+    });
+    if (next == null) return;
+    const trimmed = String(next).trim().slice(0, 20);
+    if (!trimmed) return;
+    if (sock && sock.connected) sock.emit("player:rename", { name: trimmed });
+    sessionStorage.setItem(NAME_KEY, trimmed);
+  });
+
   function render() {
     $("my_name").textContent = state.name;
     $("my_score").textContent = state.score;

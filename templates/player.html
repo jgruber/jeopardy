@@ -24,7 +24,10 @@
 
 <section id="play" class="screen hidden">
   <header>
-    <div class="me"><span id="my_name"></span></div>
+    <div class="me">
+      <span id="my_name"></span>
+      <button type="button" id="edit_name_btn" class="edit-name-btn" title="Change your name" aria-label="Change your name">&#x270E;</button>
+    </div>
     <div class="score">$<span id="my_score">0</span></div>
     <span class="latency-chip unknown" id="latencyChip" title="Measured one-way latency to the host"><span class="dot"></span><span id="latencyValue">…</span></span>
   </header>
